@@ -8,6 +8,10 @@ On Apple Silicon Macs, KiteDive follows links in Chrome or Safari, checks quoted
 
 **macOS 14+** · **v0.3.0 preview** · **Chinese UI** · [MIT](LICENSE)
 
+**[Download KiteDive v0.3.0 for Apple Silicon (.dmg)](https://github.com/whitesmell/KiteDive/releases/download/v0.3.0/KiteDive-v0.3.0-macOS-arm64.dmg)** · [Release notes](https://github.com/whitesmell/KiteDive/releases/tag/v0.3.0) · [SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.3.0/SHA256SUMS)
+
+Open the disk image and drag **KiteDive** into **Applications**. The app includes offline speech models. This preview is ad hoc signed and has not been notarized by Apple, so macOS may block the first launch.
+
 ## Try a stale link
 
 > Open https://github.com/rust-lang/rust/releases/tag/1.80.0. If that release is out of date, find the latest stable Rust release and open its details.
@@ -20,7 +24,7 @@ Before reporting success, KiteDive checks that the quoted evidence appears on th
 - **Take over.** Click Stop or press Esc twice. Stopping cannot undo actions already sent to macOS.
 - **Know the limits.** Each query allows up to seven navigations, two replans and two route changes within 100 seconds. The browser agent cannot fill forms or execute shell commands.
 
-## Build and run
+## Build from source
 
 Install Xcode Command Line Tools with a macOS 14+ SDK, stable Rust, and Node.js 22.12+ (24 recommended).
 
@@ -33,6 +37,8 @@ open release/KiteDive.app
 ```
 
 The first build downloads and checksums the speech models and runtime libraries. The app is locally signed and has not been notarized. Use `npm run mac -- --dmg` to build a disk image or `npm test` to build the frontend and run the default Rust tests.
+
+## First steps
 
 1. Press **Control–Option–Space** to show the floating bar. Press **Option–Down** and select **执行** (Execute).
 2. Type `open Calculator` or `打开计算器`, matching the app name on your Mac. This works without an API key.
