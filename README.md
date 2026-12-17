@@ -1,0 +1,62 @@
+<p align="center"><img src="src-tauri/icons/icon.png" width="96" alt="KiteDive app icon"></p>
+
+# KiteDive
+
+**Ask your Mac to find something on the web. See the page it found and the words it checked.**
+
+KiteDive is a desktop agent for Apple Silicon Macs. It follows links in Chrome or Safari, checks quoted text against the destination page, and leaves that page open for you. You can also launch apps and dictate commands offline.
+
+**macOS 14+** · **v0.3.0 preview** · **Chinese UI** · [MIT](LICENSE)
+
+## Try a stale link
+
+> Open https://github.com/rust-lang/rust/releases/tag/1.80.0. If that release is out of date, find the latest stable Rust release and open its details.
+
+KiteDive reads the browser through macOS Accessibility. The model chooses a link from the page, and KiteDive checks the link again before opening it. If a new release appears at the top of the list, it can read the list again and revise its choice. If a path fails, it can return to a previous page or try a planned alternative on the same site.
+
+Before reporting success, KiteDive checks that the quoted evidence appears on the final page. You can inspect the version and release date yourself. A matching quote alone cannot prove which release is newest.
+
+- **Keep working.** Switch to another app while a read-only query runs. Changing the target page or editing it can stop the query.
+- **Take over.** Click Stop or press Esc twice. Stopping cannot undo actions already sent to macOS.
+- **Know the limits.** Each query allows up to seven navigations, two replans and two route changes within 100 seconds. The browser agent cannot fill forms or execute shell commands.
+
+## Build and run
+
+Install Xcode Command Line Tools with a macOS 14+ SDK, stable Rust, and Node.js 22.12+ (24 recommended).
+
+```sh
+git clone https://github.com/whitesmell/KiteDive.git
+cd KiteDive
+npm ci
+npm run mac
+open release/KiteDive.app
+```
+
+The first build downloads and checksums the speech models and runtime libraries. The app is locally signed and has not been notarized. Use `npm run mac -- --dmg` to build a disk image or `npm test` to build the frontend and run the default Rust tests.
+
+1. Press **Control–Option–Space** to show the floating bar. Press **Option–Down** and select **执行** (Execute).
+2. Type `open Calculator` or `打开计算器`, matching the app name on your Mac. This works without an API key.
+3. Press **Command–D** to dictate. The packaged app uses Silero VAD and SenseVoice locally. Most transcripts become editable drafts. In Execute mode, a recognized QQ Music request can run immediately.
+4. For the web example, configure a gateway below, grant Accessibility access and leave the target window unselected. Paste the request and review the data disclosure before starting.
+
+## What leaves your Mac?
+
+| Task | Processing and permissions |
+| --- | --- |
+| Launch an app | Local name lookup. No screenshots or model calls. |
+| Dictate | Requires microphone access. Audio stays local by default. Optional gateway transcription asks before each recording. |
+| Browse public pages | Accessibility provides page content without Screen Recording. The gateway receives the request, navigation history for this task, page titles, selected links and text excerpts. |
+| Ask about a window | Screen Recording captures the selected window. The gateway receives that image and control labels. Accessibility enables supported actions. |
+| Play music in QQ Music | Experimental. Local checks compare the track, artist and playback progress. Optional artist selection sends the song title and candidate artists to the gateway. |
+
+Use public pages and move sensitive content out of view. Signed-in sites may show personal information. The gateway may forward requests to a model provider. General window actions are currently limited to selected Finder controls and typing into blank TextEdit documents.
+
+### Configure a model gateway
+
+KiteDive expects a gateway at `http://127.0.0.1:3425/v1` by default. Bring your own service with `/models` and `/chat/completions` endpoints. Check the [model IDs](src-tauri/src/model.rs) against your gateway before running a query. Remote endpoints require HTTPS.
+
+Press **Command–Comma** to save a key in macOS Keychain and check model availability. To override the endpoint, set `OPENAI_BASE_URL` in your shell and launch `release/KiteDive.app/Contents/MacOS/KiteDive` from that shell. If set, `OPENAI_API_KEY` takes precedence over Keychain.
+
+## License
+
+KiteDive source code is available under the [MIT License](LICENSE). The models and libraries downloaded by the [speech packaging script](scripts/bundle-speech.sh) retain their respective licenses.

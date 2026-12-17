@@ -1,0 +1,41 @@
+{
+  "productName": "KiteDive",
+  "version": "0.3.0",
+  "identifier": "app.kitedive.desktop",
+  "build": { "frontendDist": "../dist" },
+  "app": {
+    "macOSPrivateApi": true,
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "KiteDive",
+        "width": 320,
+        "height": 56,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "visible": false,
+        "shadow": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-src 'none'",
+      "capabilities": [
+        {
+          "identifier": "composer",
+          "windows": ["main"],
+          "permissions": ["allow-request", "core:window:allow-start-dragging"]
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": ["icons/icon.png", "icons/KiteDive.icns"],
+    "targets": ["app", "dmg"],
+    "macOS": { "minimumSystemVersion": "14.0" }
+  }
+}
