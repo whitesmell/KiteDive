@@ -2,9 +2,9 @@
 
 # KiteDive
 
-**Ask your Mac to find something on the web. See the page it found and the words it checked.**
+**KiteDive is an independent, open-source implementation of Skydive’s core desktop agent features for macOS.**
 
-KiteDive is a desktop agent for Apple Silicon Macs. It follows links in Chrome or Safari, checks quoted text against the destination page, and leaves that page open for you. You can also launch apps and dictate commands offline.
+On Apple Silicon Macs, KiteDive follows links in Chrome or Safari, checks quoted text against the destination page, and leaves that page open for you. You can also launch apps and dictate commands offline.
 
 **macOS 14+** · **v0.3.0 preview** · **Chinese UI** · [MIT](LICENSE)
 
