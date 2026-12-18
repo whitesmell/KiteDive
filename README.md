@@ -14,6 +14,15 @@ Open the disk image and drag **KiteDive** into **Applications**. The app include
 
 [Quick start](#quick-start) · [Browser example](#try-a-stale-link) · [Privacy](#what-leaves-your-mac) · [Build](#build-from-source)
 
+## v0.4.5 development preview
+
+These features are in local development. The public source and v0.3.0 download do not include them yet.
+
+- **Take a quote to TextEdit.** Append `然后在文本编辑中新建文稿，写入证据和链接` to the browser example below. Confirm **查询并新建文稿** to put the checked passage and source URL in a new, unsaved document. KiteDive reads the text back to check the result.
+- **Resume a web task.** Choose **暂停任务**, then **继续** within five minutes. KiteDive rechecks the browser document and skips completed steps. It blocks recovery after dispatching a desktop write to avoid duplicate input.
+- **Connect an MCP client.** The local stdio server (`--mcp`) offers diagnostics, window listing, observation and guarded actions. An action requires a single-use observation token valid for 30 seconds. Only connect clients you trust with window content.
+- **Check your setup.** Run the app executable with `--doctor` to inspect permissions and offline speech components. Preferences now let you choose separate models for primary tasks, web verification and fallback.
+
 ## Quick start
 
 1. Press **Control–Option–Space** to show the floating bar. Press **Option–Down** and select **执行** (Execute).
