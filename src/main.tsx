@@ -36,6 +36,15 @@ import {
 } from "lucide-react";
 import "./style.css";
 import { Kiki, useKiki } from "./Kiki";
+import {
+  LOCALE_OPTIONS,
+  LOCALE_STORAGE_KEY,
+  type Locale,
+  type MessageKey,
+  getInitialLocale,
+  setDocumentLang,
+  translate,
+} from "./i18n";
 
 type Win = { token: string; app: string; title: string; bundle: string };
 type Info = {
@@ -219,7 +228,7 @@ declare global {
 }
 async function send<T = unknown>(op: string, data: unknown = {}): Promise<T> {
   if (!window.__TAURI__)
-    throw new Error("请打开 KiteDive 桌面应用。浏览器无法访问你的窗口。");
+    throw new Error(translate(getInitialLocale(), "common.desktopOnly"));
   return window.__TAURI__.core.invoke<T>("request", { op, data });
 }
 function IconButton({
@@ -244,9 +253,9 @@ function IconButton({
     </button>
   );
 }
-function Wave({ volume }: { volume: number }) {
+function Wave({ volume, label = "音量" }: { volume: number; label?: string }) {
   return (
-    <div className="wave" aria-label="音量">
+    <div className="wave" aria-label={label}>
       {Array.from({ length: 29 }, (_, i) => (
         <i
           key={i}
@@ -283,6 +292,12 @@ const first: Session = {
   step: 0,
 };
 function App() {
+  const [locale, setLocale] = useState<Locale>(() => getInitialLocale());
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+  useEffect(() => {
+    setDocumentLang(locale);
+  }, [locale]);
   const [s, setS] = useState(first),
     [info, setInfo] = useState<Info>(),
     [models, setModels] = useState<Models>();
@@ -336,7 +351,7 @@ function App() {
         setWebAllowed(false);
         localStorage.setItem("webAllowed", "off");
         if (wasAllowed) {
-          setNotice("已切换模型，自动执行授权已重置。");
+          setNotice(t("notice.modelSwitched"));
         }
       }
     }
@@ -419,20 +434,20 @@ function App() {
     phase === "listen"
       ? ""
       : phase === "starting"
-        ? "正在启动语音…"
+        ? t("pill.startingVoice")
         : phase === "asr"
-          ? "正在转写…"
+          ? t("pill.transcribing")
           : paused
-            ? "已暂停 · 点继续或输入新指令"
+            ? t("pill.pausedHint")
             : caption
               ? execute
-                ? "Talk or type"
-                : "Show me"
+                ? t("pill.placeholderExecute")
+                : t("pill.placeholderGuide")
               : working || ["error", "done", "ask"].includes(mood)
                 ? notice || s.note
                 : execute
-                  ? "Talk or type"
-                  : "Show me";
+                  ? t("pill.placeholderExecute")
+                  : t("pill.placeholderGuide");
   const supported = ["com.apple.finder", "com.apple.TextEdit"].includes(
     target?.bundle || "",
   );
@@ -607,7 +622,7 @@ function App() {
       if (res.changed) {
         setWebAllowed(false);
         localStorage.setItem("webAllowed", "off");
-        setNotice("已切换网关地址并清除旧密钥，请重新配置新网关密钥。");
+        setNotice(t("notice.baseUrlSwitched"));
       }
     } catch (e) {
       fail(e);
@@ -668,7 +683,7 @@ function App() {
     }
     if (music || (launcher && !target)) {
       if (!execute) {
-        setNotice("指引模式不会启动应用。切换到「执行」后按回车即可本机打开。");
+        setNotice(t("notice.guideCannotLaunch"));
         return;
       }
       if (await call("launch", { instruction: text.trim(), execute: true, rank })) {
@@ -688,7 +703,7 @@ function App() {
     }
     if (!info?.screen || (execute && !info?.ax)) {
       go("settings");
-      setNotice("请先允许本次任务需要的系统权限。");
+      setNotice(t("notice.permissionsRequired"));
       return;
     }
     go("consent");
@@ -773,24 +788,24 @@ function App() {
     return () => window.removeEventListener("keydown", keys);
   });
   const back = (
-    <IconButton label="返回" click={() => go("home")}>
+    <IconButton label={t("common.back")} click={() => go("home")}>
       <ChevronLeft />
     </IconButton>
   );
   const title = {
-    settings: "偏好控制中心",
-    windows: "选择一个窗口",
-    consent: execute ? "确认本次操作" : "确认发送窗口画面",
-    audio: "网关语音转写",
-    web: draft || activate ? "网页查询与跨应用操作" : "浏览器只读查询",
-    recover: "确认恢复上次网页任务",
-    replay: "脱敏轨迹与证据回放",
-    home: "KiteDive",
+    settings: t("title.settings"),
+    windows: t("title.windows"),
+    consent: execute ? t("title.consentExecute") : t("title.consentGuide"),
+    audio: t("title.audio"),
+    web: draft || activate ? t("title.webCrossApp") : t("title.webReadOnly"),
+    recover: t("title.recover"),
+    replay: t("title.replay"),
+    home: t("title.home"),
   }[page];
   const controls = (
     <>
       {busy && (
-        <IconButton label="暂停" click={() => void call("pause")}>
+        <IconButton label={t("common.pause")} click={() => void call("pause")}>
           <Pause />
         </IconButton>
       )}
@@ -803,12 +818,12 @@ function App() {
           }}
         >
           <Play />
-          继续
+          {t("common.continue")}
         </button>
       )}
       {active && (
         <IconButton
-          label={phase === "marked" ? "清除标注" : "停止"}
+          label={phase === "marked" ? t("common.clearMark") : t("common.stop")}
           klass="halt"
           click={() => void stop()}
         >
@@ -828,11 +843,11 @@ function App() {
       {allowed ? (
         <span className="ok">
           <Check />
-          已允许
+          {t("common.allow")}
         </span>
       ) : (
         <span className="link">
-          前往授权
+          {t("common.authorize")}
           <ChevronRight />
         </span>
       )}
@@ -874,15 +889,15 @@ function App() {
       {folded ? (
         <div className="listeningBadge">
           <button
-            aria-label="Expand voice input"
+            aria-label={t("pill.expandVoice")}
             onClick={() => setFold(false)}
           >
-            <Kiki mood="listen" />
+            <Kiki mood="listen" locale={locale} />
           </button>
           <div className="pill bar">
-            Listening
+            {t("pill.listening")}
             <IconButton
-              label="Stop KiteDive"
+              label={t("pill.stopKiteDive")}
               klass="halt"
               click={() => void stop()}
             >
@@ -910,22 +925,22 @@ function App() {
               if (e.target === e.currentTarget) drag(e);
             }}
           >
-            <Kiki mood={mood} />
+            <Kiki mood={mood} locale={locale} />
             {isWriting && (
-              <span className="writing-badge" role="status" aria-label="桌面写入中">
+              <span className="writing-badge" role="status" aria-label={t("pill.writing")}>
                 <AlertTriangle />
-                桌面写入中
+                {t("pill.writing")}
               </span>
             )}
             {working && (
-              <LoaderCircle className="spin progress" aria-label="正在执行" />
+              <LoaderCircle className="spin progress" aria-label={t("pill.working")} />
             )}
             <div className="entry">
-              {phase === "listen" && !text && <Wave volume={s.level} />}
+              {phase === "listen" && !text && <Wave volume={s.level} label={t("common.volume")} />}
               <input
                 ref={field}
-                aria-label="Instructions"
-                aria-description="右键或按 ⌥↓ 展开选项"
+                aria-label={t("pill.instructions")}
+                aria-description={t("pill.instructionsHint")}
                 autoFocus
                 autoComplete="off"
                 placeholder={hint}
@@ -951,10 +966,10 @@ function App() {
                 }}
               />
             </div>
-            {mood === "done" && <Check className="success" aria-label="已完成" />}
+            {mood === "done" && <Check className="success" aria-label={t("kiki.done")} />}
             {phase === "error" && !text && lastInstruction.current && (
               <IconButton
-                label="恢复上次指令，确认后重试"
+                label={t("pill.retryLast")}
                 click={() => {
                   setText(lastInstruction.current);
                   void call("stop");
@@ -966,7 +981,7 @@ function App() {
             )}
             {!active && hasReplay && (
               <IconButton
-                label="查看脱敏轨迹与证据回放"
+                label={t("pill.viewReplay")}
                 click={() => go("replay")}
               >
                 <History />
@@ -974,7 +989,7 @@ function App() {
             )}
             {!active && s.recovery && (
               <IconButton
-                label="恢复上次中断任务"
+                label={t("pill.resumeInterrupted")}
                 click={() => go("recover")}
               >
                 <Play />
@@ -984,12 +999,12 @@ function App() {
               <IconButton
                 label={
                   phase === "starting"
-                    ? "Cancel voice connection"
+                    ? t("pill.cancelVoice")
                     : listening
-                      ? "Mute microphone"
+                      ? t("pill.muteMic")
                       : muted
-                        ? "Unmute microphone"
-                        : "Speak to KiteDive"
+                        ? t("pill.unmuteMic")
+                        : t("pill.speak")
                 }
                 klass={listening ? "ag-mic-live" : ""}
                 click={() => void voice()}
@@ -1004,13 +1019,13 @@ function App() {
               </IconButton>
             )}
             {busy && (
-              <IconButton label="暂停任务" click={() => void call("pause")}>
+              <IconButton label={t("common.pauseTask")} click={() => void call("pause")}>
                 <Pause />
               </IconButton>
             )}
             {(active && phase !== "starting") || muted ? (
               <IconButton
-                label="Stop KiteDive"
+                label={t("pill.stopKiteDive")}
                 klass="halt"
                 click={() => void stop()}
               >
@@ -1019,7 +1034,7 @@ function App() {
             ) : (
               text.trim() && (
                 <IconButton
-                  label="提交任务"
+                  label={t("pill.submit")}
                   klass="send send-ready"
                   click={() => void request()}
                 >
@@ -1034,10 +1049,10 @@ function App() {
           {showSlow && (
             <button
               className="connection"
-              aria-label="Dismiss Slow connection"
+              aria-label={t("pill.dismissSlowConnection")}
               onClick={() => setSlow(false)}
             >
-              <WifiOff /> Slow connection
+              <WifiOff /> {t("pill.slowConnection")}
             </button>
           )}
         </>
@@ -1045,36 +1060,36 @@ function App() {
         <>
           <header onMouseDown={drag}>
             {page !== "home" && back}
-            <Kiki mood={mood} />
+            <Kiki mood={mood} locale={locale} />
             <strong>{title}</strong>
             {page === "home" && (
               <>
-                <IconButton label="收起选项" click={() => setCompact(true)}>
+                <IconButton label={t("home.collapse")} click={() => setCompact(true)}>
                   <ChevronDown />
                 </IconButton>
                 {isWriting && (
                   <span className="writing-badge" role="status">
                     <AlertTriangle />
-                    桌面写入中
+                    {t("pill.writing")}
                   </span>
                 )}
                 {info?.shortcut && !isWriting && <kbd>{info.shortcut}</kbd>}
                 <div className="space" />
                 {!active && hasReplay && (
                   <IconButton
-                    label="脱敏轨迹与证据回放"
+                    label={t("title.replay")}
                     click={() => go("replay")}
                   >
                     <History />
                   </IconButton>
                 )}
                 {!active && (
-                  <IconButton label="偏好控制中心" click={() => go("settings")}>
+                  <IconButton label={t("title.settings")} click={() => go("settings")}>
                     <Settings2 />
                   </IconButton>
                 )}
                 <IconButton
-                  label="停止并收起"
+                  label={t("home.close")}
                   click={() => {
                     void call("hide");
                     setCompact(false);
@@ -1091,13 +1106,13 @@ function App() {
                 {listening ? (
                   <div className="audio">
                     <AudioLines />
-                    <Wave volume={s.level} />
+                    <Wave volume={s.level} label={t("common.volume")} />
                     <span>
                       {phase === "asr"
-                        ? "转写中"
+                        ? t("home.transcribingShort")
                         : cloud
-                          ? "网关录音"
-                          : "本机聆听"}
+                          ? t("home.gatewayRecording")
+                          : t("home.localListening")}
                     </span>
                   </div>
                 ) : (
@@ -1106,13 +1121,13 @@ function App() {
                     ref={input}
                     rows={2}
                     maxLength={1000}
-                    aria-label="任务指令"
+                    aria-label={t("pill.instructions")}
                     placeholder={
                       paused
-                        ? "输入新指令，或点击上方「继续」恢复"
+                        ? t("home.textareaPaused")
                         : execute
-                          ? "输入指令，例如「打开 QQ 音乐」"
-                          : "想让我指给你看什么？"
+                          ? t("home.textareaExecute")
+                          : t("home.textareaGuide")
                     }
                     value={text}
                     onFocus={() => {
@@ -1142,14 +1157,14 @@ function App() {
                       {target
                         ? target.app +
                           (target.title ? " · " + target.title : "")
-                        : "选择窗口"}
+                        : t("home.selectWindow")}
                     </span>
                     <ChevronDown />
                   </button>
                   <button
                     type="button"
                     className="ag-model-btn"
-                    title={`主模型：${routes.primary}（点击切换）`}
+                    title={t("home.primaryModelTitle", { model: routes.primary })}
                     onClick={() => {
                       setSettingsTab("advanced");
                       go("settings");
@@ -1169,7 +1184,7 @@ function App() {
                   <div className="space" />
                   {!busy && phase !== "asr" && (
                     <IconButton
-                      label={listening ? "结束录音" : "语音输入 ⌘D"}
+                      label={listening ? t("home.finishRecording") : t("home.voiceShortcut")}
                       klass={listening ? "mic-on" : ""}
                       click={() => void voice()}
                     >
@@ -1180,7 +1195,7 @@ function App() {
                     controls
                   ) : (
                     <IconButton
-                      label="提交任务"
+                      label={t("pill.submit")}
                       klass={text.trim() ? "send send-ready" : "send send-idle"}
                       click={() => void request()}
                     >
@@ -1203,24 +1218,24 @@ function App() {
                       }}
                     >
                       {x ? <MousePointer2 /> : <ScanEye />}
-                      {x ? "执行" : "指引"}
+                      {x ? t("home.modeExecute") : t("home.modeGuide")}
                     </button>
                   ))}
                 </div>
                 <span className="footnote">
                   {launcher && !target && execute
-                    ? "本机打开 · 不发送画面"
+                    ? t("home.footnoteLaunch")
                     : active
-                      ? "双击 Esc 停止"
+                      ? t("home.footnoteActive")
                       : execute
-                        ? "仅限已授权控件"
-                        : "只标注，不操作"}
+                        ? t("home.footnoteExecute")
+                        : t("home.footnoteGuide")}
                 </span>
               </footer>
               {!active && !text.trim() && (
                 <div className="walkthrough">
                   <div className="walkthrough-head">
-                    <span>新手演练</span>
+                    <span>{t("wt.heading")}</span>
                     <button
                       type="button"
                       className="walkthrough-toggle"
@@ -1233,7 +1248,7 @@ function App() {
                         );
                       }}
                     >
-                      {showWalkthrough ? "收起" : "展开"}
+                      {showWalkthrough ? t("wt.collapse") : t("wt.expand")}
                       {showWalkthrough ? <ChevronUp /> : <ChevronDown />}
                     </button>
                   </div>
@@ -1247,7 +1262,7 @@ function App() {
                           setExecute(true);
                           setNotice("");
                           if (phase !== "idle") void call("stop");
-                          setText("打开计算器");
+                          setText(t("wt.launchPrompt"));
                           window.setTimeout(() => input.current?.focus(), 0);
                         }}
                       >
@@ -1255,13 +1270,13 @@ function App() {
                           <Rocket />
                         </span>
                         <span className="walkthrough-body">
-                          <strong className="walkthrough-title">应用启动</strong>
+                          <strong className="walkthrough-title">{t("wt.launchTitle")}</strong>
                           <span className="walkthrough-desc">
-                            填入「打开计算器」，无 Key 即可离线运行
+                            {t("wt.launchDesc")}
                           </span>
                         </span>
                         <span className="walkthrough-meta">
-                          <span className="walkthrough-tag">免 Key</span>
+                          <span className="walkthrough-tag">{t("wt.launchTag")}</span>
                           <ChevronRight className="walkthrough-chevron" />
                         </span>
                       </button>
@@ -1291,16 +1306,16 @@ function App() {
                           <Mic />
                         </span>
                         <span className="walkthrough-body">
-                          <strong className="walkthrough-title">离线语音</strong>
+                          <strong className="walkthrough-title">{t("wt.voiceTitle")}</strong>
                           <span className="walkthrough-desc">
-                            直接开始本机聆听，免网关识别
+                            {t("wt.voiceDesc")}
                           </span>
                         </span>
                         <span className="walkthrough-meta">
                           <button
                             type="button"
                             className="walkthrough-subbtn"
-                            title="使用本地 WAV 音频测试语音指令"
+                            title={t("wt.voiceWavTitle")}
                             onClick={(e) => {
                               e.stopPropagation();
                               setNotice("");
@@ -1311,7 +1326,7 @@ function App() {
                             <FileText />
                             WAV
                           </button>
-                          <span className="walkthrough-tag">本机</span>
+                          <span className="walkthrough-tag">{t("wt.voiceTag")}</span>
                           <ChevronRight className="walkthrough-chevron" />
                         </span>
                       </div>
@@ -1323,7 +1338,7 @@ function App() {
                           setExecute(true);
                           setNotice("");
                           if (phase !== "idle") void call("stop");
-                          setText("查看 Rust 官网最新稳定版本号");
+                          setText(t("wt.webPrompt"));
                           window.setTimeout(() => input.current?.focus(), 0);
                         }}
                       >
@@ -1332,14 +1347,14 @@ function App() {
                         </span>
                         <span className="walkthrough-body">
                           <strong className="walkthrough-title">
-                            公开网页核验
+                            {t("wt.webTitle")}
                           </strong>
                           <span className="walkthrough-desc">
-                            查询 Rust 官网最新稳定版并回放证据
+                            {t("wt.webDesc")}
                           </span>
                         </span>
                         <span className="walkthrough-meta">
-                          <span className="walkthrough-tag">公开页</span>
+                          <span className="walkthrough-tag">{t("wt.webTag")}</span>
                           <ChevronRight className="walkthrough-chevron" />
                         </span>
                       </button>
@@ -1349,16 +1364,16 @@ function App() {
               )}
               {!active && s.recovery && (
                 <div className="status paused">
-                  <span>检测到上次中断的网页任务，确认原范围后可继续。</span>
+                  <span>{t("home.recoveryDetected")}</span>
                   <button className="continue" onClick={() => go("recover")}>
                     <Play />
-                    继续
+                    {t("common.continue")}
                   </button>
                   <button
                     className="link"
                     onClick={() => void call("discard_recovery")}
                   >
-                    忽略
+                    {t("common.ignore")}
                   </button>
                 </div>
               )}
@@ -1368,7 +1383,7 @@ function App() {
                 <div role="status" className={"status " + phase}>
                   {busy && <LoaderCircle className="spin" />}
                   <span>{listening && s.voice ? s.voice : s.note}</span>
-                  {s.step > 0 && <small>第 {s.step} 步</small>}
+                  {s.step > 0 && <small>{t("home.step", { step: s.step })}</small>}
                   {hasReplay && (
                     <button
                       type="button"
@@ -1376,7 +1391,7 @@ function App() {
                       onClick={() => go("replay")}
                     >
                       <History />
-                      轨迹回放
+                      {t("home.replayButton")}
                     </button>
                   )}
                 </div>
@@ -1390,8 +1405,8 @@ function App() {
                 <div role="status" className="status replay-strip">
                   <span>
                     {trace.length > 0
-                      ? `已记录 ${trace.length} 条脱敏轨迹`
-                      : "已记录本次任务耗时"}
+                      ? t("home.traceRecorded", { count: trace.length })
+                      : t("home.timingRecorded")}
                   </span>
                   <button
                     type="button"
@@ -1399,21 +1414,21 @@ function App() {
                     onClick={() => go("replay")}
                   >
                     <History />
-                    查看轨迹回放
+                    {t("home.viewReplayButton")}
                   </button>
                 </div>
               )}
               {execute && target && !supported && (
                 <div className="notice">
-                  执行模式支持 Finder 与文本编辑。当前窗口可用指引。
+                  {t("home.unsupportedExecute")}
                 </div>
               )}
             </>
           )}
           {page === "windows" && (
             <section>
-              <p>只读取你选中的窗口。任务开始前可再次确认。</p>
-              {!info?.screen && permissions("screen", "屏幕录制", false)}
+              <p>{t("windows.intro")}</p>
+              {!info?.screen && permissions("screen", t("windows.screenRecording"), false)}
               <div className="scroll">
                 {target && (
                   <button
@@ -1426,8 +1441,8 @@ function App() {
                   >
                     <X />
                     <div>
-                      <strong>取消选窗</strong>
-                      <span>返回本机应用启动</span>
+                      <strong>{t("windows.clearTarget")}</strong>
+                      <span>{t("windows.clearTargetSub")}</span>
                     </div>
                   </button>
                 )}
@@ -1451,17 +1466,17 @@ function App() {
                     <TargetIcon target={w} />
                     <div>
                       <strong>{w.app}</strong>
-                      <span>{w.title || "未命名窗口"}</span>
+                      <span>{w.title || t("windows.untitled")}</span>
                     </div>
                     {target?.token === w.token ? <Check /> : <ChevronRight />}
                   </button>
                 ))}
                 {!wins.length && !loading && (
-                  <p>没有可选窗口，请打开 Finder 后刷新。</p>
+                  <p>{t("windows.empty")}</p>
                 )}
               </div>
               <button className="row link" onClick={() => void list()}>
-                <span>刷新窗口</span>
+                <span>{t("windows.refresh")}</span>
                 <RefreshCw className={loading ? "spin" : ""} />
               </button>
             </section>
@@ -1469,7 +1484,7 @@ function App() {
           {page === "settings" && (
             <section className="control-center">
               <div className="cc-topbar">
-                <div className="cc-segmented" role="tablist" aria-label="偏好分类">
+                <div className="cc-segmented" role="tablist" aria-label={t("cc.tablist")}>
                   <button
                     type="button"
                     role="tab"
@@ -1480,7 +1495,7 @@ function App() {
                     onClick={() => setSettingsTab("basic")}
                   >
                     <SlidersHorizontal />
-                    <span>基础场景</span>
+                    <span>{t("cc.tabBasic")}</span>
                   </button>
                   <button
                     type="button"
@@ -1492,7 +1507,7 @@ function App() {
                     onClick={() => setSettingsTab("advanced")}
                   >
                     <Cpu />
-                    <span>进阶分工</span>
+                    <span>{t("cc.tabAdvanced")}</span>
                   </button>
                 </div>
                 {hasReplay && (
@@ -1502,7 +1517,7 @@ function App() {
                     onClick={() => go("replay")}
                   >
                     <History />
-                    <span>脱敏轨迹</span>
+                    <span>{t("cc.replayPill")}</span>
                   </button>
                 )}
               </div>
@@ -1511,24 +1526,24 @@ function App() {
                   <>
                     <div className="cc-card">
                       <div className="cc-card-head">
-                        <h4>系统权限与安全态</h4>
+                        <h4>{t("cc.permsTitle")}</h4>
                         <button
                           type="button"
                           className="cc-recheck"
                           onClick={() => void refresh()}
                         >
                           <RefreshCw />
-                          立即复检
+                          {t("cc.recheckAll")}
                         </button>
                       </div>
                       <div className="cc-perm-row">
-                        <span className="cc-perm-name">屏幕录制</span>
+                        <span className="cc-perm-name">{t("cc.permScreen")}</span>
                         <span
                           className={
                             info?.screen ? "cc-badge ok" : "cc-badge warn"
                           }
                         >
-                          {info?.screen ? "已允许" : "未授权"}
+                          {info?.screen ? t("common.allow") : t("common.unauthorized")}
                         </span>
                         <button
                           type="button"
@@ -1541,15 +1556,15 @@ function App() {
                                 )
                           }
                         >
-                          {info?.screen ? "复检" : "前往授权"}
+                          {info?.screen ? t("common.recheck") : t("common.authorize")}
                         </button>
                       </div>
                       <div className="cc-perm-row">
-                        <span className="cc-perm-name">辅助功能</span>
+                        <span className="cc-perm-name">{t("cc.permAx")}</span>
                         <span
                           className={info?.ax ? "cc-badge ok" : "cc-badge warn"}
                         >
-                          {info?.ax ? "已允许" : "未授权"}
+                          {info?.ax ? t("common.allow") : t("common.unauthorized")}
                         </span>
                         <button
                           type="button"
@@ -1562,17 +1577,17 @@ function App() {
                                 )
                           }
                         >
-                          {info?.ax ? "复检" : "前往授权"}
+                          {info?.ax ? t("common.recheck") : t("common.authorize")}
                         </button>
                       </div>
                       <div className="cc-perm-row">
-                        <span className="cc-perm-name">麦克风</span>
+                        <span className="cc-perm-name">{t("cc.permMic")}</span>
                         <span
                           className={
                             info?.mic ? "cc-badge ok" : "cc-badge warn"
                           }
                         >
-                          {info?.mic ? "已允许" : "未授权"}
+                          {info?.mic ? t("common.allow") : t("common.unauthorized")}
                         </span>
                         <button
                           type="button"
@@ -1585,11 +1600,11 @@ function App() {
                                 )
                           }
                         >
-                          {info?.mic ? "复检" : "前往授权"}
+                          {info?.mic ? t("common.recheck") : t("common.authorize")}
                         </button>
                       </div>
                       <div className="cc-perm-row">
-                        <span className="cc-perm-name">安全输入态</span>
+                        <span className="cc-perm-name">{t("cc.permSecureInput")}</span>
                         <span
                           className={
                             info?.secureInput
@@ -1597,34 +1612,52 @@ function App() {
                               : "cc-badge ok"
                           }
                         >
-                          {info?.secureInput ? "已开启 · 暂停写入" : "正常"}
+                          {info?.secureInput ? t("cc.secureInputOn") : t("cc.secureInputOk")}
                         </span>
                         <button
                           type="button"
                           className="cc-action"
                           onClick={() => void refresh()}
                         >
-                          复检
+                          {t("common.recheck")}
                         </button>
                       </div>
                     </div>
 
                     <div className="cc-card">
                       <div className="cc-card-head">
-                        <h4>交互与停靠</h4>
+                        <h4>{t("cc.interactionTitle")}</h4>
+                      </div>
+                      <div className="row">
+                        <span>{t("cc.language")}</span>
+                        <div className="modes">
+                          {LOCALE_OPTIONS.map((opt) => (
+                            <button
+                              type="button"
+                              key={opt.id}
+                              className={locale === opt.id ? "selected" : ""}
+                              onClick={() => {
+                                setLocale(opt.id);
+                                localStorage.setItem(LOCALE_STORAGE_KEY, opt.id);
+                              }}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                       <button
                         type="button"
                         className="row"
                         onClick={() => void call("shortcut").then(refresh)}
                       >
-                        <span>唤起快捷键</span>
+                        <span>{t("cc.shortcut")}</span>
                         <span className="cc-inline-val">
-                          {info?.shortcut || "未设置"} <RefreshCw />
+                          {info?.shortcut || t("common.notSet")} <RefreshCw />
                         </span>
                       </button>
                       <div className="row">
-                        <span>动作节奏</span>
+                        <span>{t("cc.speed")}</span>
                         <div className="modes">
                           {[1200, 700, 300].map((x, i) => (
                             <button
@@ -1636,13 +1669,17 @@ function App() {
                                 localStorage.setItem("speed", String(x));
                               }}
                             >
-                              {["慢速", "均衡", "快速"][i]}
+                              {[
+                                t("cc.speedSlow"),
+                                t("cc.speedBalanced"),
+                                t("cc.speedFast"),
+                              ][i]}
                             </button>
                           ))}
                         </div>
                       </div>
                       <div className="row">
-                        <span>停靠位置</span>
+                        <span>{t("cc.dock")}</span>
                         <div className="modes">
                           {[-1, 0, 1].map((x) => (
                             <button
@@ -1658,7 +1695,11 @@ function App() {
                                 });
                               }}
                             >
-                              {["靠左", "居中", "靠右"][x + 1]}
+                              {[
+                                t("cc.dockLeft"),
+                                t("cc.dockCenter"),
+                                t("cc.dockRight"),
+                              ][x + 1]}
                             </button>
                           ))}
                         </div>
@@ -1668,7 +1709,7 @@ function App() {
                         className="row"
                         role="switch"
                         aria-checked={hideFromCapture}
-                        title="开启可防截屏泄露，关闭方便测试截图"
+                        title={t("cc.hideCaptureHint")}
                         onClick={() => {
                           const next = !hideFromCapture;
                           setHideFromCapture(next);
@@ -1679,9 +1720,9 @@ function App() {
                         }}
                       >
                         <span className="cc-row-copy">
-                          <span>系统截屏自动隐藏浮窗</span>
+                          <span>{t("cc.hideCapture")}</span>
                           <small className="cc-row-sub">
-                            开启可防截屏泄露，关闭方便测试截图
+                            {t("cc.hideCaptureHint")}
                           </small>
                         </span>
                         <i
@@ -1694,11 +1735,10 @@ function App() {
 
                     <div className="cc-card">
                       <div className="cc-card-head">
-                        <h4>本机离线语音</h4>
+                        <h4>{t("cc.offlineVoiceTitle")}</h4>
                       </div>
                       <p className="cc-note">
-                        默认本机识别，无需网关与 API Key。执行模式下本机应用启动与
-                        QQ 音乐点歌（以及已开启自动授权的公开网页只读查询）可全语音直达执行；高危与桌面写入操作仍需鼠标指针手动确认。
+                        {t("cc.offlineVoiceDesc")}
                       </p>
                       <button
                         type="button"
@@ -1709,7 +1749,7 @@ function App() {
                           void call("voice", { file: true, execute, rank });
                         }}
                       >
-                        <span>本机识别 WAV 语音指令…</span>
+                        <span>{t("cc.offlineVoiceWav")}</span>
                         <FileText />
                       </button>
                     </div>
@@ -1717,7 +1757,7 @@ function App() {
                     {s.timing && (
                       <div className="cc-card">
                         <div className="cc-card-head">
-                          <h4>本次任务 · 启动后累计耗时</h4>
+                          <h4>{t("cc.timingTitle")}</h4>
                         </div>
                         <p className="cc-note">{s.timing}</p>
                       </div>
@@ -1727,13 +1767,13 @@ function App() {
                   <>
                     <div className="cc-card">
                       <div className="cc-card-head">
-                        <h4>模型网关与密钥</h4>
+                        <h4>{t("cc.gatewayTitle")}</h4>
                       </div>
                       <div className="base-row cc-base-row">
                         <input
                           className="base-input"
-                          aria-label="网关地址"
-                          placeholder="https://... 或 http://127.0.0.1:3425/v1"
+                          aria-label={t("cc.baseUrlLabel")}
+                          placeholder={t("cc.baseUrlPlaceholder")}
                           value={baseInput}
                           onChange={(e) => setBaseInput(e.target.value)}
                         />
@@ -1742,7 +1782,7 @@ function App() {
                           type="button"
                           onClick={() => void applyBaseUrl()}
                         >
-                          应用地址
+                          {t("cc.applyBaseUrl")}
                         </button>
                       </div>
                       <button
@@ -1752,7 +1792,7 @@ function App() {
                       >
                         <span>
                           <KeyRound />
-                          {info?.env ? "使用环境密钥" : "设置钥匙串密钥"}
+                          {info?.env ? t("cc.useEnvKey") : t("cc.setKeychainKey")}
                         </span>
                         <ChevronRight />
                       </button>
@@ -1763,7 +1803,7 @@ function App() {
                       >
                         <span className="address">{info?.base}</span>
                         <span className="link">
-                          {loading ? "检测中" : "检查模型"}
+                          {loading ? t("cc.detecting") : t("cc.checkModels")}
                           <RefreshCw className={loading ? "spin" : ""} />
                         </span>
                       </button>
@@ -1771,7 +1811,7 @@ function App() {
 
                     <div className="cc-card">
                       <div className="cc-card-head">
-                        <h4>模型角色分工</h4>
+                        <h4>{t("cc.rolesTitle")}</h4>
                       </div>
                       <datalist id="model-ids">
                         {[
@@ -1785,7 +1825,13 @@ function App() {
                       </datalist>
                       {roles.map((role, i) => (
                         <label key={role} className="row">
-                          <span>{["主模型", "网页验收", "备用模型"][i]}</span>
+                          <span>
+                            {[
+                              t("cc.rolePrimary"),
+                              t("cc.roleVerifier"),
+                              t("cc.roleFallback"),
+                            ][i]}
+                          </span>
                           <input
                             className="cc-model-input"
                             list="model-ids"
@@ -1802,7 +1848,9 @@ function App() {
                           />
                           {models && (
                             <span className="cc-model-check">
-                              {models.ids.includes(routes[role]) ? "✓" : "未列出"}
+                              {models.ids.includes(routes[role])
+                                ? "✓"
+                                : t("common.notListed")}
                             </span>
                           )}
                         </label>
@@ -1814,38 +1862,38 @@ function App() {
                           roles.forEach((role) => editRoute(role, defaults[role]))
                         }
                       >
-                        <span>恢复默认模型</span>
+                        <span>{t("cc.resetModels")}</span>
                         <RefreshCw />
                       </button>
                       {setting(
                         "backup",
                         backup,
                         setBackup,
-                        "临时故障时允许备用模型",
+                        t("cc.allowBackup"),
                       )}
                     </div>
 
                     <div className="cc-card">
                       <div className="cc-card-head">
-                        <h4>网关能力开关</h4>
+                        <h4>{t("cc.gatewayCapsTitle")}</h4>
                       </div>
                       {setting(
                         "voice",
                         cloud,
                         setCloud,
-                        "网关转写 · GPT-6.3 Astra",
+                        t("cc.capVoice"),
                       )}
                       {setting(
                         "rank",
                         rank,
                         setRank,
-                        "网关判断原唱 · 发送歌名和候选歌手",
+                        t("cc.capRank"),
                       )}
                       {setting(
                         "webAllowed",
                         webAllowed,
                         setWebAllowed,
-                        "允许网页查询自动发送至网关",
+                        t("cc.capWebAllowed"),
                       )}
                     </div>
                   </>
@@ -1857,7 +1905,7 @@ function App() {
             <section className="replay-page">
               <div className="replay-banner">
                 <ShieldCheck />
-                <span>仅保存脱敏轨迹 · 零录屏存储</span>
+                <span>{t("replay.banner")}</span>
               </div>
               {s.timing && <div className="replay-timing">{s.timing}</div>}
               {trace.length > 0 ? (
@@ -1876,12 +1924,12 @@ function App() {
                       }
                     >
                       <ChevronLeft />
-                      上一帧
+                      {t("replay.prev")}
                     </button>
                     <span className="replay-counter">
                       {activeFrame === null
-                        ? `全部 ${trace.length} 帧`
-                        : `第 ${activeFrame + 1} / ${trace.length} 帧`}
+                        ? t("replay.allFrames", { count: trace.length })
+                        : t("replay.frameOf", { current: activeFrame + 1, total: trace.length })}
                     </span>
                     <button
                       type="button"
@@ -1895,7 +1943,7 @@ function App() {
                         )
                       }
                     >
-                      下一帧
+                      {t("replay.next")}
                       <ChevronRight />
                     </button>
                     <button
@@ -1909,11 +1957,11 @@ function App() {
                         setReplayIndex(activeFrame === null ? 0 : null)
                       }
                     >
-                      {activeFrame === null ? "单帧步进" : "全部展开"}
+                      {activeFrame === null ? t("replay.stepMode") : t("replay.expandAll")}
                     </button>
                   </div>
                   {activeFrame !== null && (
-                    <div className="replay-dots" role="tablist" aria-label="帧索引">
+                    <div className="replay-dots" role="tablist" aria-label={t("replay.frameIndexLabel")}>
                       {trace.map((entry, idx) => (
                         <button
                           key={`${entry.atMs}-${idx}`}
@@ -1922,7 +1970,7 @@ function App() {
                             idx === activeFrame ? "replay-dot active" : "replay-dot"
                           }
                           onClick={() => setReplayIndex(idx)}
-                          title={`第 ${idx + 1} 帧 · ${entry.stage}`}
+                          title={t("replay.frameTitle", { index: idx + 1, stage: entry.stage })}
                         >
                           {idx + 1}
                         </button>
@@ -1982,7 +2030,7 @@ function App() {
                 </>
               ) : (
                 <p className="replay-empty">
-                  暂无可回放的任务轨迹。执行一次任务后即可在此按帧核验脱敏轨迹与证据原文。
+                  {t("replay.empty")}
                 </p>
               )}
             </section>
@@ -1994,22 +2042,22 @@ function App() {
                   {isHighRiskConfirm && (
                     <div className="high-risk-badge">
                       <AlertTriangle />
-                      <span>高危操作确认 · 仅限鼠标指针点击（禁止键盘与语音确认）</span>
+                      <span>{t("risk.badge")}</span>
                     </div>
                   )}
                   <blockquote>{s.recovery.instruction}</blockquote>
-                  <p>已记录的页面：{s.recovery.address}</p>
+                  <p>{t("recover.page", { address: s.recovery.address })}</p>
                   <p>
                     {s.recovery.draft
-                      ? "原动作范围：核验后在文本编辑中新建文稿，仅写入证据原文和网址，回读核对，不保存或发送。"
-                      : "原动作范围：仅公开网页只读查询，不允许升级为桌面写入。"}
+                      ? t("recover.scopeDraft")
+                      : t("recover.scopeReadOnly")}
                   </p>
                   {s.recovery.activate && (
-                    <p>原切换目标：最后切换到{s.recovery.activate}并核对前台应用。</p>
+                    <p>{t("recover.activate", { app: s.recovery.activate })}</p>
                   )}
                   <p className="scope">
                     <ShieldCheck />
-                    继续前会重新核对当前浏览器页面与非编辑态，不会从头重跑已完成入口，不会重放已派发写入。
+                    {t("recover.warning")}
                   </p>
                   <button
                     className={isHighRiskConfirm ? "primary high-risk-btn" : "primary"}
@@ -2040,7 +2088,7 @@ function App() {
                       }
                     }}
                   >
-                    {isHighRiskConfirm && !confirmArmed ? "防误触倒计时中…" : "确认原范围并继续"}
+                    {isHighRiskConfirm && !confirmArmed ? t("risk.countdown") : t("recover.confirm")}
                     <CornerDownLeft />
                   </button>
                   <button
@@ -2050,11 +2098,11 @@ function App() {
                       go("home");
                     }}
                   >
-                    放弃恢复
+                    {t("recover.discard")}
                   </button>
                 </>
               ) : (
-                <p>检查点已失效、已派发或不存在，无法恢复。</p>
+                <p>{t("recover.invalid")}</p>
               )}
             </section>
           )}
@@ -2063,16 +2111,19 @@ function App() {
               {isHighRiskConfirm && (
                 <div className="high-risk-badge">
                   <AlertTriangle />
-                  <span>高危操作确认 · 仅限鼠标指针点击（禁止键盘与语音确认）</span>
+                  <span>{t("risk.badge")}</span>
                 </div>
               )}
               <blockquote>{text}</blockquote>
-              <p>在本机跨窗口匹配目标标签。指令、任务路径、目标页标题、链接和部分正文会发到 {info?.base} 用于规划和验收。网关可能转发给模型。仅用于公开网页。</p>
-              <p>主模型 {routes.primary} · 验收 {routes.verifier}{backup?" · 备用 "+routes.fallback:""}</p>
-              {draft && <p>核验后在文本编辑中新建文稿，仅写入证据原文和网址，回读核对，不保存或发送。</p>}
-              {activate && <p>最后切换到{activate}并核对前台应用。</p>}
-              <p className="scope"><ShieldCheck />双击 Esc 或点击停止可接管。五分钟内重试同一指令可从原页面继续。</p>
-              <div className="group">{setting("webAllowed",webAllowed,setWebAllowed,"以后自动执行网页查询")}</div>
+              <p>{t("web.intro", { base: info?.base ?? "" })}</p>
+              <p>
+                {t("web.models", { primary: routes.primary, verifier: routes.verifier })}
+                {backup ? t("web.modelsFallback", { fallback: routes.fallback }) : ""}
+              </p>
+              {draft && <p>{t("web.draftNote")}</p>}
+              {activate && <p>{t("web.activateNote", { app: activate })}</p>}
+              <p className="scope"><ShieldCheck />{t("web.scope")}</p>
+              <div className="group">{setting("webAllowed",webAllowed,setWebAllowed,t("web.autoAllow"))}</div>
               <button
                 className={isHighRiskConfirm ? "primary high-risk-btn" : "primary"}
                 disabled={isHighRiskConfirm && !confirmArmed}
@@ -2088,12 +2139,12 @@ function App() {
                 }}
               >
                 {isHighRiskConfirm && !confirmArmed
-                  ? "防误触倒计时中…"
+                  ? t("risk.countdown")
                   : activate
-                    ? "查询并切换应用"
+                    ? t("web.confirmActivate")
                     : draft
-                      ? "查询并新建文稿"
-                      : "开始查询"}
+                      ? t("web.confirmDraft")
+                      : t("web.confirmStart")}
                 <CornerDownLeft />
               </button>
             </section>
@@ -2103,7 +2154,7 @@ function App() {
               {isHighRiskConfirm && (
                 <div className="high-risk-badge">
                   <AlertTriangle />
-                  <span>高危操作确认 · 仅限鼠标指针点击（禁止键盘与语音确认）</span>
+                  <span>{t("risk.badge")}</span>
                 </div>
               )}
               <div className="review">
@@ -2113,15 +2164,17 @@ function App() {
               </div>
               <blockquote>{text}</blockquote>
               <p>
-                将向 {info?.base}{" "}
-                发送所选窗口的画面、控件名称及指令。网关可能转发给 {routes.primary}
-                {backup ? " 或 "+routes.fallback : ""}。请先隐藏敏感内容。
+                {t("consent.intro", {
+                  base: info?.base ?? "",
+                  primary: routes.primary,
+                  fallback: backup ? t("consent.fallbackOr", { fallback: routes.fallback }) : "",
+                })}
               </p>
               <p className="scope">
                 <ShieldCheck />
                 {execute
-                  ? "本次允许受限操作。移动鼠标暂停。"
-                  : "仅允许标注，绝不操作窗口。"}
+                  ? t("consent.scopeExecute")
+                  : t("consent.scopeGuide")}
               </p>
               <button
                 className={isHighRiskConfirm ? "primary high-risk-btn" : "primary"}
@@ -2138,10 +2191,10 @@ function App() {
                 }}
               >
                 {isHighRiskConfirm && !confirmArmed
-                  ? "防误触倒计时中…"
+                  ? t("risk.countdown")
                   : execute
-                    ? "允许本次执行"
-                    : "开始指引"}
+                    ? t("consent.confirmExecute")
+                    : t("consent.confirmGuide")}
                 <CornerDownLeft />
               </button>
             </section>
@@ -2149,11 +2202,10 @@ function App() {
           {page === "audio" && (
             <section>
               <p>
-                将本段语音发至 {info?.base} 的 GPT-6.3 Astra 转写。最多 18
-                秒，停顿后自动结束。
+                {t("audio.intro", { base: info?.base ?? "" })}
                 {execute
-                  ? "本机应用启动、QQ 音乐点歌及已授权的公开网页只读查询将直接执行，高危与桌面写入仍需鼠标手动确认。"
-                  : "转写后先生成草稿。"}
+                  ? t("audio.executeNote")
+                  : t("audio.guideNote")}
               </p>
               <button
                 className="primary"
@@ -2163,7 +2215,7 @@ function App() {
                 }}
               >
                 <Mic />
-                允许录制并转写
+                {t("audio.confirm")}
               </button>
             </section>
           )}

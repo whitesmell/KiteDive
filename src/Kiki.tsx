@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
+import { type Locale, type MessageKey, translate } from "./i18n";
 
 // Cell order of the 4 × 2 transparent sprite sheet.
-const frames = {
-  sleep: "休眠",
-  ready: "已唤醒",
-  listen: "聆听中",
-  draft: "编辑指令",
-  ask: "等待确认",
-  work: "处理中",
-  done: "已完成",
-  error: "未完成",
+const frameKeys: Record<string, MessageKey> = {
+  sleep: "kiki.sleep",
+  ready: "kiki.ready",
+  listen: "kiki.listen",
+  draft: "kiki.draft",
+  ask: "kiki.ask",
+  work: "kiki.work",
+  done: "kiki.done",
+  error: "kiki.error",
 };
-type Mood = keyof typeof frames;
+const frameOrder = Object.keys(frameKeys);
+type Mood = "sleep" | "ready" | "listen" | "draft" | "ask" | "work" | "done" | "error";
 
 export function useKiki(
   phase: string,
@@ -53,14 +55,14 @@ export function useKiki(
   return focused && !quiet ? "ready" : "sleep";
 }
 
-export function Kiki({ mood }: { mood: Mood }) {
-  const index = Object.keys(frames).indexOf(mood);
+export function Kiki({ mood, locale = "zh-CN" }: { mood: Mood; locale?: Locale }) {
+  const index = frameOrder.indexOf(mood);
   return (
     <span
       className="kiki"
       data-mood={mood}
       role="img"
-      aria-label={`Kiki · ${frames[mood]}`}
+      aria-label={`Kiki · ${translate(locale, frameKeys[mood])}`}
       style={{ backgroundPosition: `${(index % 4) * 100 / 3}% ${index >= 4 ? 100 : 0}%` }}
     />
   );
