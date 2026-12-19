@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/whitesmell/KiteDive/releases"><img src="https://img.shields.io/badge/version-v0.5.0-096edc?style=flat-square" alt="Version v0.5.0"></a>
+  <a href="https://github.com/whitesmell/KiteDive/releases/tag/v0.5.1"><img src="https://img.shields.io/badge/version-v0.5.1-096edc?style=flat-square" alt="Version v0.5.1"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon">
   <img src="https://img.shields.io/badge/stack-Rust%20%2B%20Tauri%202%20%2B%20React-1e293b?style=flat-square" alt="Rust + Tauri 2 + React">
   <img src="https://img.shields.io/badge/voice-Silero%20VAD%20%2B%20SenseVoice%20Offline-059669?style=flat-square" alt="Offline voice">
@@ -36,7 +36,9 @@
   <img src="assets/screenshots/capsule-light.png" width="520" alt="KiteDive compact 38px floating capsule with Kiki mascot">
 </p>
 
-> **Downloads:** Prebuilt public release currently available on GitHub is **[v0.3.0 (.dmg)](https://github.com/whitesmell/KiteDive/releases/download/v0.3.0/KiteDive-v0.3.0-macOS-arm64.dmg)** ([SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.3.0/SHA256SUMS)). The **v0.5.0** release described below is built and verified on `main` (tag `v0.5.0`, Build 19) — see [Build from source](#build-from-source) to package locally. Builds are ad hoc signed and not notarized.
+**[Download KiteDive v0.5.1 (DMG)](https://github.com/whitesmell/KiteDive/releases/download/v0.5.1/KiteDive-v0.5.1-macOS-arm64.dmg)** · macOS 14+ · Apple Silicon · [Release notes](https://github.com/whitesmell/KiteDive/releases/tag/v0.5.1) · [SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.5.1/SHA256SUMS)
+
+Build 20 adds Chinese, English and Japanese interface options. Open the DMG and drag KiteDive into Applications. The app is ad hoc signed and has not been notarized by Apple, so macOS may block the first launch.
 
 ---
 

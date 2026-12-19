@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/whitesmell/KiteDive/releases"><img src="https://img.shields.io/badge/version-v0.5.0-096edc?style=flat-square" alt="版本 v0.5.0"></a>
+  <a href="https://github.com/whitesmell/KiteDive/releases/tag/v0.5.1"><img src="https://img.shields.io/badge/version-v0.5.1-096edc?style=flat-square" alt="版本 v0.5.1"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon">
   <img src="https://img.shields.io/badge/stack-Rust%20%2B%20Tauri%202%20%2B%20React-1e293b?style=flat-square" alt="Rust + Tauri 2 + React">
   <img src="https://img.shields.io/badge/voice-Silero%20VAD%20%2B%20SenseVoice%20%E7%A6%BB%E7%BA%BF-059669?style=flat-square" alt="离线语音">
@@ -36,7 +36,9 @@
   <img src="assets/screenshots/capsule-light.png" width="520" alt="KiteDive 38px 悬浮轻胶囊与 Kiki 探头">
 </p>
 
-> **下载说明：** GitHub Release 当前公开可下载版本为 **[v0.3.0 (.dmg)](https://github.com/whitesmell/KiteDive/releases/download/v0.3.0/KiteDive-v0.3.0-macOS-arm64.dmg)**（[SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.3.0/SHA256SUMS)）。下文介绍的 **v0.5.0**（构建 19）已在 `main` 分支（tag `v0.5.0`）完成源码构建与验收，请参考 [从源码构建](#从源码构建) 在本机打包。安装包使用本地 ad-hoc 签名，未经 Apple 公证。
+**[下载 KiteDive v0.5.1（DMG）](https://github.com/whitesmell/KiteDive/releases/download/v0.5.1/KiteDive-v0.5.1-macOS-arm64.dmg)** · macOS 14+ · Apple Silicon · [更新说明](https://github.com/whitesmell/KiteDive/releases/tag/v0.5.1) · [SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.5.1/SHA256SUMS)
+
+构建 20 支持中文、英语和日语界面。打开 DMG，将 KiteDive 拖入「应用程序」。应用采用本地签名，未经 Apple 公证，macOS 可能阻止首次启动。
 
 ---
 

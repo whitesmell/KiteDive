@@ -1,6 +1,6 @@
 {
   "productName": "KiteDive",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "identifier": "app.kitedive.desktop",
   "build": { "frontendDist": "../dist" },
   "app": {
