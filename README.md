@@ -44,6 +44,8 @@ Build 20 adds Chinese, English and Japanese interface options. Open the DMG and 
 
 ## Screenshots
 
+KiteDive v0.5.1 in English. The replay and confirmation screens use sample tasks.
+
 <table>
   <tr>
     <td align="center" width="50%">

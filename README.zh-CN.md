@@ -33,7 +33,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/capsule-light.png" width="520" alt="KiteDive 38px 悬浮轻胶囊与 Kiki 探头">
+  <img src="assets/screenshots/zh-CN/capsule-light.png" width="520" alt="KiteDive 38px 悬浮轻胶囊与 Kiki 探头">
 </p>
 
 **[下载 KiteDive v0.5.1（DMG）](https://github.com/whitesmell/KiteDive/releases/download/v0.5.1/KiteDive-v0.5.1-macOS-arm64.dmg)** · macOS 14+ · Apple Silicon · [更新说明](https://github.com/whitesmell/KiteDive/releases/tag/v0.5.1) · [SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.5.1/SHA256SUMS)
@@ -44,31 +44,33 @@
 
 ## 界面预览
 
+KiteDive v0.5.1 中文界面。回放与确认页面使用示例任务。
+
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/screenshots/home-quickstart.png" width="380" alt="展开首页与 Spotlight 风格快捷演练行"><br>
+      <img src="assets/screenshots/zh-CN/home-quickstart.png" width="380" alt="展开首页与 Spotlight 风格快捷演练行"><br>
       <sub><b>展开首页与新手演练</b> — Spotlight 风格单列快捷启动（应用启动 / 离线语音 / 公开网页核验）</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/replay-timeline.png" width="380" alt="脱敏任务轨迹与证据回放时间轴"><br>
+      <img src="assets/screenshots/zh-CN/replay-timeline.png" width="380" alt="脱敏任务轨迹与证据回放时间轴"><br>
       <sub><b>脱敏轨迹与证据回放</b> — 逐帧查看脱敏 URL、换路原因与核验原文，零录屏存储</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/screenshots/control-center-basic.png" width="380" alt="纯白陶瓷控制中心 基础场景页签"><br>
+      <img src="assets/screenshots/zh-CN/control-center-basic.png" width="380" alt="纯白陶瓷控制中心 基础场景页签"><br>
       <sub><b>控制中心 · 基础场景</b> — 权限直达复检、安全输入态、截屏自动隐藏浮窗开关与离线语音</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/control-center-advanced.png" width="380" alt="纯白陶瓷控制中心 进阶分工页签"><br>
+      <img src="assets/screenshots/zh-CN/control-center-advanced.png" width="380" alt="纯白陶瓷控制中心 进阶分工页签"><br>
       <sub><b>控制中心 · 进阶分工</b> — 网关地址切换（自动清旧密钥）、钥匙串密钥与主/验收/备用模型路由</sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="assets/screenshots/high-risk-confirm.png" width="380" alt="深蓝黑底琥珀边框高危操作防伪确认态"><br>
+  <img src="assets/screenshots/zh-CN/high-risk-confirm.png" width="380" alt="深蓝黑底琥珀边框高危操作防伪确认态"><br>
   <sub><b>高危操作防伪确认态</b> — 深蓝黑底 + 琥珀边框，350ms 武装计时，仅限鼠标指针点击（禁用语音与 Enter/Space）</sub>
 </p>
 
