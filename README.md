@@ -33,7 +33,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/capsule-light.png" width="520" alt="KiteDive compact 38px floating capsule with Kiki mascot">
+  <img src="assets/screenshots/en/capsule-light.png" width="520" alt="KiteDive compact 38px floating capsule with Kiki mascot">
 </p>
 
 **[Download KiteDive v0.5.1 (DMG)](https://github.com/whitesmell/KiteDive/releases/download/v0.5.1/KiteDive-v0.5.1-macOS-arm64.dmg)** · macOS 14+ · Apple Silicon · [Release notes](https://github.com/whitesmell/KiteDive/releases/tag/v0.5.1) · [SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.5.1/SHA256SUMS)
@@ -47,28 +47,28 @@ Build 20 adds Chinese, English and Japanese interface options. Open the DMG and 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/screenshots/home-quickstart.png" width="380" alt="Expanded home with Spotlight-style quick-start walkthrough rows"><br>
+      <img src="assets/screenshots/en/home-quickstart.png" width="380" alt="Expanded home with Spotlight-style quick-start walkthrough rows"><br>
       <sub><b>Expanded Home &amp; Onboarding</b> — Spotlight-style quick starts (offline app launch, local voice, public web verification)</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/replay-timeline.png" width="380" alt="Redacted task trajectory and evidence replay timeline"><br>
+      <img src="assets/screenshots/en/replay-timeline.png" width="380" alt="Redacted task trajectory and evidence replay timeline"><br>
       <sub><b>Redacted Evidence Replay</b> — Step-by-step timeline with URL, verification quote, and zero screen recording</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/screenshots/control-center-basic.png" width="380" alt="Pure-white ceramic Control Center Basic tab"><br>
+      <img src="assets/screenshots/en/control-center-basic.png" width="380" alt="Pure-white ceramic Control Center Basic tab"><br>
       <sub><b>Control Center · Basic</b> — Live permission checks, SecureInput status, capture-privacy toggle, dock &amp; offline voice</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/control-center-advanced.png" width="380" alt="Pure-white ceramic Control Center Advanced tab"><br>
+      <img src="assets/screenshots/en/control-center-advanced.png" width="380" alt="Pure-white ceramic Control Center Advanced tab"><br>
       <sub><b>Control Center · Advanced</b> — Gateway BaseURL (auto-clears old key), Keychain, primary/verifier/fallback routing</sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="assets/screenshots/high-risk-confirm.png" width="380" alt="High-risk dark navy and amber anti-spoofing confirmation panel"><br>
+  <img src="assets/screenshots/en/high-risk-confirm.png" width="380" alt="High-risk dark navy and amber anti-spoofing confirmation panel"><br>
   <sub><b>High-Risk Confirmation Guard</b> — Dark navy &amp; amber anti-spoofing surface, 350ms arming timer, pointer-only (voice &amp; Enter/Space blocked)</sub>
 </p>
 
