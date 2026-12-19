@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/whitesmell/KiteDive/releases/tag/v0.5.1"><img src="https://img.shields.io/badge/version-v0.5.1-096edc?style=flat-square" alt="版本 v0.5.1"></a>
+  <a href="https://github.com/whitesmell/KiteDive/releases/tag/v0.5.2"><img src="https://img.shields.io/badge/version-v0.5.2-096edc?style=flat-square" alt="版本 v0.5.2"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon">
   <img src="https://img.shields.io/badge/stack-Rust%20%2B%20Tauri%202%20%2B%20React-1e293b?style=flat-square" alt="Rust + Tauri 2 + React">
   <img src="https://img.shields.io/badge/voice-Silero%20VAD%20%2B%20SenseVoice%20%E7%A6%BB%E7%BA%BF-059669?style=flat-square" alt="离线语音">
@@ -23,7 +23,7 @@
 
 <p align="center">
   <a href="#界面预览">界面预览</a> ·
-  <a href="#v050-核心亮点">核心亮点</a> ·
+  <a href="#v052-核心亮点">核心亮点</a> ·
   <a href="#安全与隐私硬下限">安全与隐私</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#命令行体检---doctor-与-mcp-服务">体检与 MCP</a> ·
@@ -36,15 +36,15 @@
   <img src="assets/screenshots/zh-CN/capsule-light.png" width="520" alt="KiteDive 38px 悬浮轻胶囊与 Kiki 探头">
 </p>
 
-**[下载 KiteDive v0.5.1（DMG）](https://github.com/whitesmell/KiteDive/releases/download/v0.5.1/KiteDive-v0.5.1-macOS-arm64.dmg)** · macOS 14+ · Apple Silicon · [更新说明](https://github.com/whitesmell/KiteDive/releases/tag/v0.5.1) · [SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.5.1/SHA256SUMS)
+**[下载 KiteDive v0.5.2（DMG）](https://github.com/whitesmell/KiteDive/releases/download/v0.5.2/KiteDive-v0.5.2-macOS-arm64.dmg)** · macOS 14+ · Apple Silicon · [更新说明](https://github.com/whitesmell/KiteDive/releases/tag/v0.5.2) · [SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.5.2/SHA256SUMS)
 
-构建 20 支持中文、英语和日语界面。打开 DMG，将 KiteDive 拖入「应用程序」。应用采用本地签名，未经 Apple 公证，macOS 可能阻止首次启动。
+构建 21 支持为主模型、网页验收和备用模型分别选择服务商。打开 DMG，将 KiteDive 拖入「应用程序」。应用采用本地签名，未经 Apple 公证，macOS 可能阻止首次启动。
 
 ---
 
 ## 界面预览
 
-KiteDive v0.5.1 中文界面。回放与确认页面使用示例任务。
+进阶分工截图来自 v0.5.2，其他界面截图来自 v0.5.1。图中使用示例数据。
 
 <table>
   <tr>
@@ -64,7 +64,7 @@ KiteDive v0.5.1 中文界面。回放与确认页面使用示例任务。
     </td>
     <td align="center" width="50%">
       <img src="assets/screenshots/zh-CN/control-center-advanced.png" width="380" alt="纯白陶瓷控制中心 进阶分工页签"><br>
-      <sub><b>控制中心 · 进阶分工</b> — 网关地址切换（自动清旧密钥）、钥匙串密钥与主/验收/备用模型路由</sub>
+      <sub><b>控制中心 · 进阶分工</b> — 服务商选择、请求超时与代理设置</sub>
     </td>
   </tr>
 </table>
@@ -76,7 +76,9 @@ KiteDive v0.5.1 中文界面。回放与确认页面使用示例任务。
 
 ---
 
-## v0.5.0 核心亮点
+## v0.5.2 核心亮点
+
+- **按任务角色选择服务商**。例如，用本地网关规划浏览路径，交给另一家服务商核验网页原文。开始前可查看数据将发往哪些地址。备用网关初始化失败时，任务会停止，避免将备用模型请求误发给原服务商。
 
 - **证据核验网页导航**：通过 macOS 辅助功能（Accessibility）读取 Chrome 或 Safari 页面（无需屏幕录制），自动跟进链接、旧入口回退换路、跨窗口复用已有标签，并在报完成前逐字核对详情页原文证据。
 - **跨应用文稿写入与检查点恢复**：在公开网页查询末尾追加 `然后在文本编辑中新建文稿，写入证据和链接`，自动新建未保存文稿并回读核验，支持完成后切换到访达 / 计算器 / 文本编辑。5 分钟内支持中断与重启检查点恢复，已派发桌面写入后严禁重放防重复输入。
@@ -102,7 +104,7 @@ KiteDive v0.5.1 中文界面。回放与确认页面使用示例任务。
 | **自窗口排除与隐藏开关** | 单窗 `SCContentFilter` 严格排除本进程 PID；控制中心内置「系统截屏自动隐藏浮窗」开关，按需切换 `NSWindowSharingNone`。 |
 | **AX 防卡死超时** | 所有 `AXUIElementSetMessagingTimeout` 与递归遍历截止时间统一收敛至 `<= 400ms`。 |
 | **高危动作硬下限** | 拦截 `Cmd+Q` / `Cmd+W` / `AXCloseButton`、删除/格式化、支付转账与提权（`sudo`/`chmod`/`keychain`）。高危确认强制 `350ms` 显示武装后由鼠标指针点击，禁用语音及 `Enter`/`Space`。 |
-| **凭据与模型授权隔离** | 切换 `BaseURL` 自动调用钥匙串 `clearKey` 并同时阻断 `gateway()` 与 `Gateway::public_web()` 复用旧环境变量 `OPENAI_API_KEY`；切换模型自动重置 `webAllowed` 宽松授权。 |
+| **凭据与模型授权隔离** | 钥匙串按网关地址保存密钥，切换地址会保留旧密钥。更换模型或服务商会重置网页自动授权。 |
 | **崩溃防卡键兜底** | `InputLedger` 跟踪已按下修饰键与鼠标键，在取消 / Drop / Panic 时按 LIFO 逆序调用原生 `releaseKeys` 配对释放，且不依赖主线程避免死锁。 |
 
 ### 哪些数据会离开你的 Mac？
@@ -135,7 +137,9 @@ KiteDive v0.5.1 中文界面。回放与确认页面使用示例任务。
 KiteDive 默认连接兼容 OpenAI 接口的本地网关 `http://127.0.0.1:3425/v1`（需提供 `/models` 与 `/chat/completions`），远程地址强制 HTTPS。
 
 - 在 **控制中心 → 进阶分工**（`⌘,`）中将 API Key 保存至 macOS 钥匙串。
-- 支持分别配置 **主模型**、**网页验收** 与 **备用模型**，点击 **检查模型** 即可核验网关可用列表。
+- 可选择 Local、OpenAI、DeepSeek、OpenRouter 或 Ollama，也可以输入兼容的网关地址。「检查模型」会列出当前网关提供的模型。
+- 为「主模型」「网页验收」「备用模型」分别选择服务商，填写对应的模型 ID。选择「默认」会沿用当前网关。绑定其他服务商后，可用该服务商的钥匙串按钮保存密钥。发送网页正文或窗口内容前，请核对确认页中的地址。
+- 可单独设置云端语音转写和原唱判断的模型 ID、请求超时（5–300 秒）及系统代理。本机回环连接会绕过代理。
 - 可通过 `OPENAI_BASE_URL` 覆盖默认地址；`OPENAI_API_KEY` 仅对匹配的 `BaseURL` 生效，切换网关地址后绝不泄露旧密钥。
 
 ---

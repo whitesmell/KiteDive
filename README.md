@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/whitesmell/KiteDive/releases/tag/v0.5.1"><img src="https://img.shields.io/badge/version-v0.5.1-096edc?style=flat-square" alt="Version v0.5.1"></a>
+  <a href="https://github.com/whitesmell/KiteDive/releases/tag/v0.5.2"><img src="https://img.shields.io/badge/version-v0.5.2-096edc?style=flat-square" alt="Version v0.5.2"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon">
   <img src="https://img.shields.io/badge/stack-Rust%20%2B%20Tauri%202%20%2B%20React-1e293b?style=flat-square" alt="Rust + Tauri 2 + React">
   <img src="https://img.shields.io/badge/voice-Silero%20VAD%20%2B%20SenseVoice%20Offline-059669?style=flat-square" alt="Offline voice">
@@ -23,7 +23,7 @@
 
 <p align="center">
   <a href="#screenshots">Screenshots</a> ·
-  <a href="#highlights-in-v050">Highlights</a> ·
+  <a href="#highlights-in-v052">Highlights</a> ·
   <a href="#safety--privacy-hard-floor">Safety &amp; Privacy</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#cli-doctor--mcp-server">Doctor &amp; MCP</a> ·
@@ -36,15 +36,15 @@
   <img src="assets/screenshots/en/capsule-light.png" width="520" alt="KiteDive compact 38px floating capsule with Kiki mascot">
 </p>
 
-**[Download KiteDive v0.5.1 (DMG)](https://github.com/whitesmell/KiteDive/releases/download/v0.5.1/KiteDive-v0.5.1-macOS-arm64.dmg)** · macOS 14+ · Apple Silicon · [Release notes](https://github.com/whitesmell/KiteDive/releases/tag/v0.5.1) · [SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.5.1/SHA256SUMS)
+**[Download KiteDive v0.5.2 (DMG)](https://github.com/whitesmell/KiteDive/releases/download/v0.5.2/KiteDive-v0.5.2-macOS-arm64.dmg)** · macOS 14+ · Apple Silicon · [Release notes](https://github.com/whitesmell/KiteDive/releases/tag/v0.5.2) · [SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.5.2/SHA256SUMS)
 
-Build 20 adds Chinese, English and Japanese interface options. Open the DMG and drag KiteDive into Applications. The app is ad hoc signed and has not been notarized by Apple, so macOS may block the first launch.
+Build 21 lets you choose a different provider for planning, web verification and fallback. Open the DMG and drag KiteDive into Applications. The app is ad hoc signed and has not been notarized by Apple, so macOS may block the first launch.
 
 ---
 
 ## Screenshots
 
-KiteDive v0.5.1 in English. The replay and confirmation screens use sample tasks.
+The Routing tab shows v0.5.2. Other views are from v0.5.1. The examples use sample data.
 
 <table>
   <tr>
@@ -64,7 +64,7 @@ KiteDive v0.5.1 in English. The replay and confirmation screens use sample tasks
     </td>
     <td align="center" width="50%">
       <img src="assets/screenshots/en/control-center-advanced.png" width="380" alt="Pure-white ceramic Control Center Advanced tab"><br>
-      <sub><b>Control Center · Advanced</b> — Gateway BaseURL (auto-clears old key), Keychain, primary/verifier/fallback routing</sub>
+      <sub><b>Control Center · Routing</b> — Provider selection, request timeout and proxy settings</sub>
     </td>
   </tr>
 </table>
@@ -76,7 +76,9 @@ KiteDive v0.5.1 in English. The replay and confirmation screens use sample tasks
 
 ---
 
-## Highlights in v0.5.0
+## Highlights in v0.5.2
+
+- **Choose a provider for each role.** Keep planning on your local gateway and send verification to a separate service. Review the destinations before starting. If a fallback gateway cannot be initialized, KiteDive stops instead of sending the fallback model ID to the original provider.
 
 - **Evidence-checked browser navigation** — Reads Chrome or Safari via macOS Accessibility (no screenshots required), follows links, recovers from stale or dead-end pages, reuses existing tabs across windows, and verifies quoted evidence against the live page before reporting completion.
 - **Cross-app handoff & checkpoints** — Appends verified excerpts and source URLs into a new, unsaved TextEdit document with readback verification and optional final switch to Finder / Calculator / TextEdit. Disk checkpoints allow resuming interrupted web tasks within 5 minutes while a one-shot write guard prevents duplicate writes.
@@ -102,7 +104,7 @@ KiteDive enforces security invariants in both native code and Rust before any pa
 | **Self-window exclusion** | Single-window `SCContentFilter` strictly skips KiteDive's own PID. Optional **Hide window from screenshots** toggle switches `composer.sharingType` to `NSWindowSharingNone`. |
 | **AX anti-hang timeout** | Every `AXUIElementSetMessagingTimeout` and recursive traversal deadline is bounded to `<= 400ms`. |
 | **High-risk hard floor** | Blocks `Cmd+Q` / `Cmd+W` / `AXCloseButton`, destructive deletes, payments, and privilege escalation (`sudo`/`chmod`/`keychain`). Confirmations require pointer clicks after a `350ms` arming timer — voice, `Enter`, and `Space` are blocked. |
-| **Credential isolation** | Switching `BaseURL` calls Keychain `clearKey`, invalidates the cached endpoint, and blocks reuse of the old `OPENAI_API_KEY` environment variable in both `gateway()` and `Gateway::public_web()`. Switching models resets `webAllowed`. |
+| **Credential isolation** | Keychain entries are stored by gateway URL. Switching gateways preserves the previous key. Changing the model or provider resets automatic web consent. |
 | **Crash-safe key release** | `InputLedger` tracks held modifier/mouse keys, releases in LIFO order on drop/panic/halt, and bridges directly to native `releaseKeys` without deadlocking the main thread. |
 
 ### What leaves your Mac?
@@ -136,7 +138,9 @@ You can also ask KiteDive to create a new unsaved TextEdit document with the ver
 KiteDive expects an OpenAI-compatible gateway at `http://127.0.0.1:3425/v1` by default (`/models` and `/chat/completions`). Remote endpoints must use HTTPS.
 
 - Save your API key in macOS Keychain via **Control Center → Routing** (`⌘,`).
-- Set separate **Primary**, **Verifier**, and **Fallback** model IDs and click **Check models** to verify availability.
+- Choose Local, OpenAI, DeepSeek, OpenRouter or Ollama, or enter a compatible URL. **Check models** lists IDs for the current gateway.
+- For **Primary**, **Verifier** and **Fallback**, choose a provider and enter a model ID it offers. **Default** uses the current gateway. If you bind another provider, use its Keychain button to save its key. Check the listed destinations before sending page text or window content.
+- You can also set the cloud transcription and track ranking model IDs, request timeout (5–300 seconds) and system proxy preference. Loopback connections bypass the proxy.
 - Override the endpoint with `OPENAI_BASE_URL`; if set, `OPENAI_API_KEY` only applies to that matching base URL and is never leaked after switching endpoints.
 
 ---
