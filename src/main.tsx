@@ -47,6 +47,21 @@ import {
 } from "./i18n";
 
 type Win = { token: string; app: string; title: string; bundle: string };
+type ProviderConfig = {
+  id: string;
+  name: string;
+  baseUrl: string;
+  timeoutSecs?: number;
+  useSystemProxy?: boolean;
+};
+type RoleBinding = { providerId: string; model: string };
+type RoleBindings = {
+  primary?: RoleBinding;
+  verifier?: RoleBinding;
+  fallback?: RoleBinding;
+  asr?: RoleBinding;
+  rank?: RoleBinding;
+};
 type Info = {
   screen: boolean;
   ax: boolean;
@@ -56,6 +71,12 @@ type Info = {
   base: string;
   env: boolean;
   shortcut: string;
+  asrModel?: string;
+  rankModel?: string;
+  timeoutSecs?: number;
+  useSystemProxy?: boolean;
+  providers?: ProviderConfig[];
+  roleBindings?: RoleBindings;
 };
 type TraceEntry = {
   atMs: number;
@@ -335,6 +356,11 @@ function App() {
     confirmShownAt = useRef(0);
   const [confirmArmed, setConfirmArmed] = useState(false);
   const [baseInput, setBaseInput] = useState("");
+  const [asrInput, setAsrInput] = useState("");
+  const [rankInput, setRankInput] = useState("");
+  const [timeoutInput, setTimeoutInput] = useState(30);
+  const [useProxy, setUseProxy] = useState(true);
+  const [roleBindings, setRoleBindings] = useState<RoleBindings>({});
   const [webAllowed,setWebAllowed]=useState(localStorage.getItem("webAllowed")==="on");
   const [routes,setRoutes]=useState(()=>{
     const saved={...defaults};
@@ -361,7 +387,12 @@ function App() {
   }, [hideFromCapture]);
   useEffect(() => {
     if (info?.base) setBaseInput(info.base);
-  }, [info?.base]);
+    if (info?.asrModel) setAsrInput(info.asrModel);
+    if (info?.rankModel) setRankInput(info.rankModel);
+    if (typeof info?.timeoutSecs === "number") setTimeoutInput(info.timeoutSecs);
+    if (typeof info?.useSystemProxy === "boolean") setUseProxy(info.useSystemProxy);
+    if (info?.roleBindings) setRoleBindings(info.roleBindings);
+  }, [info?.base, info?.asrModel, info?.rankModel, info?.timeoutSecs, info?.useSystemProxy, info?.roleBindings]);
   useEffect(() => {
     if (page === "consent" || page === "web" || page === "recover") {
       confirmShownAt.current = performance.now();
@@ -609,12 +640,13 @@ function App() {
       fromVoice: false,
     };
   };
-  const applyBaseUrl = async () => {
+  const applyBaseUrl = async (overrideUrl?: string) => {
     setNotice("");
+    const targetUrl = (overrideUrl ?? baseInput).trim();
     try {
-      const res = await send<{ base: string; changed: boolean; keyCleared: boolean }>(
+      const res = await send<{ base: string; changed: boolean; keyCleared: boolean; hasKey?: boolean }>(
         "set_base_url",
-        { base: baseInput.trim() },
+        { base: targetUrl },
       );
       setBaseInput(res.base);
       setModels(undefined);
@@ -624,6 +656,34 @@ function App() {
         localStorage.setItem("webAllowed", "off");
         setNotice(t("notice.baseUrlSwitched"));
       }
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const saveModelConfig = async (patch: {
+    asrModel?: string;
+    rankModel?: string;
+    timeoutSecs?: number;
+    useSystemProxy?: boolean;
+  }) => {
+    try {
+      await send("set_model_config", patch);
+      await refresh();
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const saveRoleBinding = async (role: keyof RoleBindings, providerId: string, model: string) => {
+    const next: RoleBindings = { ...roleBindings };
+    if (!providerId || !validModel(model)) {
+      delete next[role];
+    } else {
+      next[role] = { providerId, model };
+    }
+    setRoleBindings(next);
+    try {
+      await send("set_role_bindings", next);
+      await refresh();
     } catch (e) {
       fail(e);
     }
@@ -1769,6 +1829,25 @@ function App() {
                       <div className="cc-card-head">
                         <h4>{t("cc.gatewayTitle")}</h4>
                       </div>
+                      <div className="cc-preset-row" style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "0 0 8px" }}>
+                        {[
+                          { label: "Local", url: "http://127.0.0.1:3425/v1" },
+                          { label: "OpenAI", url: "https://api.openai.com/v1" },
+                          { label: "DeepSeek", url: "https://api.deepseek.com/v1" },
+                          { label: "OpenRouter", url: "https://openrouter.ai/api/v1" },
+                          { label: "Ollama", url: "http://127.0.0.1:11434/v1" },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            className="base-apply"
+                            style={{ padding: "3px 8px", fontSize: 11, opacity: info?.base === preset.url ? 1 : 0.72 }}
+                            onClick={() => void applyBaseUrl(preset.url)}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
                       <div className="base-row cc-base-row">
                         <input
                           className="base-input"
@@ -1785,6 +1864,34 @@ function App() {
                           {t("cc.applyBaseUrl")}
                         </button>
                       </div>
+                      <label className="row">
+                        <span>{t("cc.useSystemProxy")}</span>
+                        <input
+                          type="checkbox"
+                          checked={useProxy}
+                          onChange={(e) => {
+                            const next = e.target.checked;
+                            setUseProxy(next);
+                            void saveModelConfig({ useSystemProxy: next });
+                          }}
+                        />
+                      </label>
+                      <label className="row">
+                        <span>{t("cc.timeoutSecs")}</span>
+                        <input
+                          className="cc-model-input"
+                          type="number"
+                          min={5}
+                          max={300}
+                          value={timeoutInput}
+                          onChange={(e) => setTimeoutInput(Number(e.target.value) || 30)}
+                          onBlur={() =>
+                            void saveModelConfig({
+                              timeoutSecs: Math.max(5, Math.min(300, Math.round(timeoutInput || 30))),
+                            })
+                          }
+                        />
+                      </label>
                       <button
                         type="button"
                         className="row"
@@ -1824,7 +1931,7 @@ function App() {
                         ))}
                       </datalist>
                       {roles.map((role, i) => (
-                        <label key={role} className="row">
+                        <label key={role} className="row" style={{ gap: 6 }}>
                           <span>
                             {[
                               t("cc.rolePrimary"),
@@ -1832,18 +1939,38 @@ function App() {
                               t("cc.roleFallback"),
                             ][i]}
                           </span>
+                          {(info?.providers?.length ?? 0) > 0 && (
+                            <select
+                              aria-label={`${role} provider`}
+                              style={{ fontSize: 11, maxWidth: 88, borderRadius: 6, padding: "2px 4px" }}
+                              value={roleBindings[role]?.providerId ?? ""}
+                              onChange={(e) =>
+                                void saveRoleBinding(role, e.target.value, routes[role])
+                              }
+                            >
+                              <option value="">{t("cc.providerDefault")}</option>
+                              {(info?.providers ?? []).map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name}
+                                </option>
+                              ))}
+                            </select>
+                          )}
                           <input
                             className="cc-model-input"
                             list="model-ids"
                             value={routes[role]}
                             onChange={(e) => editRoute(role, e.target.value)}
                             onBlur={() => {
-                              if (!validModel(routes[role]))
+                              if (!validModel(routes[role])) {
                                 editRoute(
                                   role,
                                   localStorage.getItem("model." + role) ||
                                     defaults[role],
                                 );
+                              } else if (roleBindings[role]?.providerId) {
+                                void saveRoleBinding(role, roleBindings[role]!.providerId, routes[role]);
+                              }
                             }}
                           />
                           {models && (
@@ -1855,6 +1982,32 @@ function App() {
                           )}
                         </label>
                       ))}
+                      <label className="row">
+                        <span>{t("cc.roleAsr")}</span>
+                        <input
+                          className="cc-model-input"
+                          list="model-ids"
+                          value={asrInput}
+                          onChange={(e) => setAsrInput(e.target.value)}
+                          onBlur={() => {
+                            if (validModel(asrInput)) void saveModelConfig({ asrModel: asrInput });
+                            else if (info?.asrModel) setAsrInput(info.asrModel);
+                          }}
+                        />
+                      </label>
+                      <label className="row">
+                        <span>{t("cc.roleRank")}</span>
+                        <input
+                          className="cc-model-input"
+                          list="model-ids"
+                          value={rankInput}
+                          onChange={(e) => setRankInput(e.target.value)}
+                          onBlur={() => {
+                            if (validModel(rankInput)) void saveModelConfig({ rankModel: rankInput });
+                            else if (info?.rankModel) setRankInput(info.rankModel);
+                          }}
+                        />
+                      </label>
                       <button
                         type="button"
                         className="row"

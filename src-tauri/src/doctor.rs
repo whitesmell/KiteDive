@@ -63,14 +63,32 @@ fn collect_report_with_gateway(
         Err(err) => (Value::Null, json!(model::redact_str(&err))),
     };
 
+    let cfg = model::runtime_config();
+    let providers: Vec<Value> = model::list_providers()
+        .into_iter()
+        .map(|p| {
+            json!({
+                "id": p.id,
+                "name": p.name,
+                "baseUrl": model::redact_str(&p.base_url),
+                "timeoutSecs": p.timeout_secs,
+                "useSystemProxy": p.use_system_proxy,
+            })
+        })
+        .collect();
     let mut gateway = json!({
         "endpoint": endpoint,
         "envKeyConfigured": env_key_configured,
         "keychainKeyConfigured": keychain_present,
+        "timeoutSecs": cfg.timeout_secs.unwrap_or(30),
+        "useSystemProxy": cfg.use_system_proxy.unwrap_or(true),
+        "providers": providers,
+        "roleBindings": cfg.role_bindings,
         "models": {
             "main": model::MAIN,
             "backup": model::BACKUP,
-            "asr": model::ASR,
+            "asr": model::active_asr_model(),
+            "rank": model::active_rank_model(),
         }
     });
     if !endpoint_error.is_null() {

@@ -3,7 +3,7 @@
   "description": "macOS desktop assistant with evidence-checked browser navigation and offline voice input",
   "license": "MIT",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.5.2",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"

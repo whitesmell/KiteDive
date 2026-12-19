@@ -600,8 +600,11 @@ pub extern "C" fn od_event(event: i32) {
         _ => {}
     }
 }
-async fn gateway() -> Result<Gateway, String> {
-    let base = model::endpoint()?;
+async fn gateway_for_base(
+    base: &str,
+    timeout_secs: Option<u64>,
+    use_system_proxy: Option<bool>,
+) -> Result<Gateway, String> {
     let env_base = std::env::var("OPENAI_BASE_URL").ok();
     let env_key = if BASE_SWITCHED.load(Ordering::SeqCst) {
         None
@@ -609,17 +612,31 @@ async fn gateway() -> Result<Gateway, String> {
         std::env::var("OPENAI_API_KEY").ok()
     };
     let env_resolved =
-        resolve_api_key_for_base(&base, env_base.as_deref(), env_key.as_deref(), "");
+        resolve_api_key_for_base(base, env_base.as_deref(), env_key.as_deref(), "");
     let key = if !env_resolved.is_empty() {
         env_resolved
     } else {
-        let kc = run(json!({"op":"key","base":&base})).await?["key"]
+        let kc = run(json!({"op":"key","base":base})).await?["key"]
             .as_str()
             .unwrap_or("")
             .to_owned();
-        resolve_api_key_for_base(&base, env_base.as_deref(), env_key.as_deref(), &kc)
+        resolve_api_key_for_base(base, env_base.as_deref(), env_key.as_deref(), &kc)
     };
-    Gateway::new(key)
+    Gateway::for_base(base, key, timeout_secs, use_system_proxy)
+}
+async fn gateway_for_binding(binding: Option<&model::RoleBinding>) -> Result<(Gateway, Option<String>), String> {
+    if let Some(b) = binding {
+        if let Some(p) = model::find_provider(&b.provider_id) {
+            let gw = gateway_for_base(&p.base_url, p.timeout_secs, p.use_system_proxy).await?;
+            return Ok((gw, Some(b.model.clone())));
+        }
+    }
+    Ok((gateway().await?, None))
+}
+async fn gateway() -> Result<Gateway, String> {
+    let base = model::endpoint()?;
+    let cfg = model::runtime_config();
+    gateway_for_base(&base, cfg.timeout_secs, cfg.use_system_proxy).await
 }
 async fn original_artist(id: u64, title: &str, artists: &[String]) -> Option<String> {
     let gw = gateway().await.ok()?;
@@ -703,7 +720,16 @@ fn verify_done_evidence(history: &[String], before: &Value, after: &Value) -> Re
     Ok(())
 }
 async fn agent(id: u64, t: Task) -> Result<(), String> {
-    let gw = gateway().await?;
+    let bindings = model::runtime_config().role_bindings;
+    let (primary_gw, primary_bound_model) =
+        gateway_for_binding(bindings.primary.as_ref()).await?;
+    let models = model::Models::parse(&t.models)?;
+    let primary_model = primary_bound_model.unwrap_or_else(|| models.primary.clone());
+    let fallback_model = bindings
+        .fallback
+        .as_ref()
+        .map(|b| b.model.clone())
+        .unwrap_or_else(|| models.fallback.clone());
     valid(id)?;
     let info = run(json!({"op":"info"})).await?;
     if info["screen"] != true {
@@ -726,8 +752,8 @@ async fn agent(id: u64, t: Task) -> Result<(), String> {
     sleep(Duration::from_millis(420)).await;
     let mut history = Vec::<String>::new();
     let mut before = frame(id, &target).await?;
-    let models=model::Models::parse(&t.models)?;
-    let mut route = models.primary.as_str();
+    let mut route = primary_model.as_str();
+    let mut active_gw = primary_gw;
     let mut repeat = 0;
     loop {
         valid(id)?;
@@ -741,20 +767,31 @@ async fn agent(id: u64, t: Task) -> Result<(), String> {
         update(
             id,
             "plan",
-            if route == models.fallback {
+            if route == fallback_model {
                 "正在使用备用模型核对画面…"
             } else {
                 "正在识别窗口中的控件…"
             },
         );
-        let answer = gw
+        let answer = active_gw
             .decide(route, &t.instruction, &before, &history, t.execute)
             .await;
         valid(id)?;
         let a = match answer {
             Ok(a) => a,
-            Err(e) if can_retry(t.backup,route,e.temporary,!history.is_empty(),&models.fallback) => {
-                route = &models.fallback;
+            Err(e)
+                if can_retry(
+                    t.backup,
+                    route,
+                    e.temporary,
+                    !history.is_empty(),
+                    &fallback_model,
+                ) =>
+            {
+                if let Ok((fb_gw, _)) = gateway_for_binding(bindings.fallback.as_ref()).await {
+                    active_gw = fb_gw;
+                }
+                route = &fallback_model;
                 update(id, "observe", "正在切换到备用模型，重新取景…");
                 before = frame(id, &target).await?;
                 continue;
@@ -1231,18 +1268,70 @@ async fn request(window: tauri::WebviewWindow, op: String, data: Value) -> Resul
             gw.detect().await
         }
         "set_base_url"=>{
-            let old_base=model::endpoint()?;
             let raw=data["base"].as_str().map(str::trim).filter(|s|!s.is_empty());
             let (new_base,changed)=model::set_base_url(raw)?;
             if changed {
-                BASE_SWITCHED.store(true, Ordering::SeqCst);
-                run(json!({"op":"clearKey","base":old_base})).await?;
+                BASE_SWITCHED.store(!model::env_key_applies_to(&new_base), Ordering::SeqCst);
             }
-            Ok(json!({"base":new_base,"changed":changed,"keyCleared":changed}))
+            let has_key = !run(json!({"op":"key","base":&new_base})).await?["key"]
+                .as_str()
+                .unwrap_or("")
+                .trim()
+                .is_empty();
+            Ok(json!({"base":new_base,"changed":changed,"keyCleared":false,"hasKey":has_key}))
+        }
+        "set_model_config"=>{
+            let cfg=model::update_runtime_config(
+                data.get("asrModel").and_then(|v|v.as_str()),
+                data.get("rankModel").and_then(|v|v.as_str()),
+                data.get("timeoutSecs").and_then(|v|v.as_u64()),
+                data.get("useSystemProxy").and_then(|v|v.as_bool()),
+            )?;
+            Ok(json!({
+                "asrModel": cfg.asr_model.unwrap_or_else(||model::ASR.into()),
+                "rankModel": cfg.rank_model.unwrap_or_else(||model::MAIN.into()),
+                "timeoutSecs": cfg.timeout_secs.unwrap_or(30),
+                "useSystemProxy": cfg.use_system_proxy.unwrap_or(true),
+            }))
+        }
+        "save_provider"=>{
+            let p:model::ProviderConfig=serde_json::from_value(data).map_err(|_|"服务商配置格式不正确")?;
+            let providers=model::upsert_provider(p)?;
+            Ok(json!({"providers":providers}))
+        }
+        "delete_provider"=>{
+            let pid=data["id"].as_str().ok_or("缺少服务商 ID")?;
+            let providers=model::delete_provider(pid)?;
+            Ok(json!({"providers":providers}))
+        }
+        "set_role_bindings"=>{
+            let bindings:model::RoleBindings=serde_json::from_value(data).map_err(|_|"角色绑定格式不正确")?;
+            let saved=model::update_role_bindings(bindings)?;
+            Ok(json!({"roleBindings":saved}))
+        }
+        "prompt_provider_key"=>{
+            let pid=data["providerId"].as_str().ok_or("缺少服务商 ID")?;
+            let p=model::find_provider(pid).ok_or("未找到指定的服务商")?;
+            run(json!({"op":"prompt","base":p.base_url})).await
+        }
+        "detect_provider"=>{
+            let pid=data["providerId"].as_str().ok_or("缺少服务商 ID")?;
+            let p=model::find_provider(pid).ok_or("未找到指定的服务商")?;
+            let gw=gateway_for_base(&p.base_url,p.timeout_secs,p.use_system_proxy).await?;
+            gw.detect().await
         }
         "info"=>{let mut info=run(json!({"op":"info"})).await?;
             let base=model::endpoint()?;
-            info["base"]=json!(&base);info["env"]=json!(env_key_applies_to(&base));Ok(info)}
+            let cfg=model::runtime_config();
+            info["base"]=json!(&base);
+            info["env"]=json!(env_key_applies_to(&base));
+            info["asrModel"]=json!(model::active_asr_model());
+            info["rankModel"]=json!(model::active_rank_model());
+            info["timeoutSecs"]=json!(cfg.timeout_secs.unwrap_or(30));
+            info["useSystemProxy"]=json!(cfg.use_system_proxy.unwrap_or(true));
+            info["providers"]=json!(model::list_providers());
+            info["roleBindings"]=json!(cfg.role_bindings);
+            Ok(info)}
         "privacy_capture"=>run(json!({"op":"privacyCapture","hide":data["hide"]==true})).await,
         "list"|"shortcut"|"finish"=>run(json!({"op":op})).await,
         "key"=>run(json!({"op":"prompt","base":model::endpoint()?})).await,
