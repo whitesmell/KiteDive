@@ -568,6 +568,21 @@ fn toggle() {
         }
     }
 }
+static NAV_SEQ: AtomicU64 = AtomicU64::new(0);
+static NAV_PAGE: Mutex<&'static str> = Mutex::new("home");
+fn open_ui(page: &'static str) {
+    if let Ok(mut p) = NAV_PAGE.lock() {
+        *p = page;
+    }
+    NAV_SEQ.fetch_add(1, Ordering::SeqCst);
+    state(|s| {
+        s.revision += 1;
+    });
+    if let Some(w) = APP.get().and_then(|a| a.get_webview_window("main")) {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
 fn significant_motion(motion: &mut (f64, f64), dx: f64, dy: f64) -> bool {
     motion.0 += dx;
     motion.1 += dy;
@@ -597,6 +612,8 @@ pub extern "C" fn od_event(event: i32) {
         4 => { let _ = interrupt(true, "键盘", true); }
         5 => { let _ = interrupt(true, "滚动", true); }
         6 => { let _ = interrupt(true, "点击或拖动", true); }
+        7 => open_ui("home"),
+        8 => open_ui("settings"),
         _ => {}
     }
 }
@@ -1260,6 +1277,11 @@ async fn request(window: tauri::WebviewWindow, op: String, data: Value) -> Resul
                 json!({"phase":s.phase,"note":s.note,"step":s.step,"route":s.route,"voice":s.voice,"heard":s.heard,"level":s.level,"revision":s.revision,"writing":s.writing,"trace":s.trace,"timing":format!("{}{}",s.source,s.timing)}),
                 s.phase=="idle"
             ));
+            let nav_seq = NAV_SEQ.load(Ordering::SeqCst);
+            if nav_seq > 0 {
+                let page = NAV_PAGE.lock().map(|p| *p).unwrap_or("home");
+                payload["nav"] = json!({"seq": nav_seq, "page": page});
+            }
             // Never read disk inside STATE lock; read from low-overhead memory cache.
             payload["recovery"]=if idle {web::cached_recovery().unwrap_or(Value::Null)} else {Value::Null};
             Ok(payload)
@@ -1352,8 +1374,22 @@ async fn request(window: tauri::WebviewWindow, op: String, data: Value) -> Resul
         "info"=>{let mut info=run(json!({"op":"info"})).await?;
             let base=model::endpoint()?;
             let cfg=model::runtime_config();
+            let env_applies=env_key_applies_to(&base);
+            let mut has_key=env_applies;
+            if !has_key {
+                let check_base = cfg.role_bindings.primary.as_ref()
+                    .and_then(|b| model::find_provider(&b.provider_id))
+                    .map(|p| p.base_url)
+                    .unwrap_or_else(|| base.clone());
+                if env_key_applies_to(&check_base) {
+                    has_key = true;
+                } else if let Ok(v) = run(json!({"op":"hasKey","base":check_base})).await {
+                    has_key = v["has"] == true;
+                }
+            }
             info["base"]=json!(&base);
-            info["env"]=json!(env_key_applies_to(&base));
+            info["env"]=json!(env_applies);
+            info["hasKey"]=json!(has_key);
             info["asrModel"]=json!(model::active_asr_model());
             info["rankModel"]=json!(model::active_rank_model());
             info["timeoutSecs"]=json!(cfg.timeout_secs.unwrap_or(30));

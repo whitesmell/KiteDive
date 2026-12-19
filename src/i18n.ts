@@ -98,6 +98,11 @@ const zhCN = {
   "pill.speak": "向 KiteDive 说话",
   "pill.submit": "提交任务",
   "pill.slowConnection": "连接较慢",
+  "pill.openFullHint": "双击或右键打开完整界面",
+  "pill.setupMissingBoth": "待授权与配置模型 · 去设置",
+  "pill.setupMissingPermissions": "缺少系统权限 · 去设置",
+  "pill.setupMissingModel": "未配置模型密钥 · 去设置",
+  "pill.dismissSetup": "关闭提示",
   "pill.dismissSlowConnection": "关闭连接较慢提示",
 
   // Expanded header & compose
@@ -332,6 +337,11 @@ const en: Messages = {
   "pill.speak": "Speak to KiteDive",
   "pill.submit": "Submit task",
   "pill.slowConnection": "Slow connection",
+  "pill.openFullHint": "Double-click or right-click to open full view",
+  "pill.setupMissingBoth": "Permissions & model key needed · Open Settings",
+  "pill.setupMissingPermissions": "Permissions needed · Open Settings",
+  "pill.setupMissingModel": "Model key not set · Open Settings",
+  "pill.dismissSetup": "Dismiss",
   "pill.dismissSlowConnection": "Dismiss Slow connection",
 
   // Expanded header & compose
@@ -563,6 +573,11 @@ const ja: Messages = {
   "pill.speak": "KiteDive に話しかける",
   "pill.submit": "タスクを送信",
   "pill.slowConnection": "接続が不安定です",
+  "pill.openFullHint": "ダブルクリックまたは右クリックで全画面を開く",
+  "pill.setupMissingBoth": "権限とモデル設定が必要 · 設定を開く",
+  "pill.setupMissingPermissions": "システム権限が必要 · 設定を開く",
+  "pill.setupMissingModel": "モデルキー未設定 · 設定を開く",
+  "pill.dismissSetup": "閉じる",
   "pill.dismissSlowConnection": "接続警告を閉じる",
 
   // Expanded header & compose

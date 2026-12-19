@@ -70,6 +70,7 @@ type Info = {
   hideFromCapture?: boolean;
   base: string;
   env: boolean;
+  hasKey?: boolean;
   shortcut: string;
   asrModel?: string;
   rankModel?: string;
@@ -109,6 +110,7 @@ type Session = {
   writing?: boolean;
   trace?: TraceEntry[];
   recovery?: Recovery | null;
+  nav?: { seq: number; page: "home" | "settings" } | null;
 };
 type Page =
   | "home"
@@ -352,6 +354,7 @@ function App() {
     input = useRef<HTMLTextAreaElement>(null),
     seen = useRef(-1),
     seenRecovery = useRef(""),
+    seenNav = useRef(0),
     autoSubmittedVoiceRev = useRef(-1),
     confirmShownAt = useRef(0);
   const [confirmArmed, setConfirmArmed] = useState(false);
@@ -431,6 +434,7 @@ function App() {
   }, [phase, s.heard, s.voice, text, pill]);
   const working = pill && (busy || phase === "launch" || phase === "music");
   const [slow, setSlow] = useState(false);
+  const [setupDismissed, setSetupDismissed] = useState(false);
   const [keyWindow, setKeyWindow] = useState(() => document.hasFocus());
   useEffect(() => {
     setSlow(false);
@@ -439,6 +443,17 @@ function App() {
     return () => clearTimeout(timer);
   }, [working, phase]);
   const showSlow = working && phase === "plan" && slow;
+  const missingPermissions = !!info && (!info.screen || !info.ax);
+  const missingModel = !!info && !info.hasKey && !info.env;
+  const needsSetup = missingPermissions || missingModel;
+  const showSetupPrompt =
+    pill && !folded && !active && !showSlow && !setupDismissed && needsSetup;
+  const setupLabel =
+    missingPermissions && missingModel
+      ? t("pill.setupMissingBoth")
+      : missingPermissions
+        ? t("pill.setupMissingPermissions")
+        : t("pill.setupMissingModel");
   const isWriting =
     s.writing === true || (active && execute && (phase === "act" || draft));
   const trace = s.trace ?? [];
@@ -530,6 +545,15 @@ function App() {
           }
           if (next.phase === "paused") setCompact(false);
         }
+        if (!disposed && next.nav && next.nav.seq > seenNav.current) {
+          seenNav.current = next.nav.seq;
+          if (next.nav.page === "settings") {
+            go("settings");
+          } else {
+            setPage("home");
+            setCompact(false);
+          }
+        }
       } catch (e) {
         if (!disposed) fail(e);
       } finally {
@@ -555,7 +579,7 @@ function App() {
     const el = root.current!;
     if (pill) {
       void send("layout", {
-        height: folded ? 80 : showSlow ? 94 : 60,
+        height: folded ? 80 : showSlow || showSetupPrompt ? 94 : 60,
         width,
         working: true, // Transparent corners leave room for ears and paws.
       }).catch(() => {});
@@ -994,7 +1018,24 @@ function App() {
               if (e.target === e.currentTarget) drag(e);
             }}
           >
-            <Kiki mood={mood} locale={locale} />
+            <button
+              type="button"
+              className="kiki-trigger"
+              title={t("pill.openFullHint")}
+              aria-label={t("pill.openFullHint")}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                setCompact(false);
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setCompact(false);
+              }}
+            >
+              <Kiki mood={mood} locale={locale} />
+              {needsSetup && <span className="kiki-dot" aria-hidden="true" />}
+            </button>
             {isWriting && (
               <span className="writing-badge" role="status" aria-label={t("pill.writing")}>
                 <AlertTriangle />
@@ -1123,6 +1164,26 @@ function App() {
             >
               <WifiOff /> {t("pill.slowConnection")}
             </button>
+          )}
+          {showSetupPrompt && (
+            <div className="setup-hint" role="status">
+              <button
+                type="button"
+                className="setup-hint-main"
+                onClick={() => go("settings")}
+              >
+                <AlertTriangle />
+                <span>{setupLabel}</span>
+              </button>
+              <button
+                type="button"
+                className="setup-hint-close"
+                aria-label={t("pill.dismissSetup")}
+                onClick={() => setSetupDismissed(true)}
+              >
+                ×
+              </button>
+            </div>
           )}
         </>
       ) : (

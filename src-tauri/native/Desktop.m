@@ -77,6 +77,18 @@ static NSDictionary *readKey(NSString *base){
     if(SecItemCopyMatching((__bridge CFDictionaryRef)query,&value)!=errSecSuccess)return @{@"key":@""};
     return @{@"key":[[NSString alloc]initWithData:CFBridgingRelease(value) encoding:NSUTF8StringEncoding]?:@""};
 }
+static NSDictionary *hasKey(NSString *base){
+    if(![base isKindOfClass:NSString.class]||!base.length)return @{@"has":@NO};
+    NSMutableDictionary *query=[keyQuery(base) mutableCopy];
+    query[(__bridge id)kSecReturnData]=@NO;
+    // Check item existence without requesting secret data.
+    query[(__bridge id)kSecMatchLimit]=(__bridge id)kSecMatchLimitOne;
+    query[(__bridge id)kSecReturnAttributes]=@YES;
+    CFTypeRef attrs=NULL;
+    OSStatus s=SecItemCopyMatching((__bridge CFDictionaryRef)query,&attrs);
+    if(attrs)CFRelease(attrs);
+    return @{@"has":@(s==errSecSuccess)};
+}
 static NSDictionary *clearKey(NSString *base){
     if(![base isKindOfClass:NSString.class]||!base.length)return @{@"cleared":@YES};
     OSStatus s=SecItemDelete((__bridge CFDictionaryRef)keyQuery(base));
@@ -802,10 +814,14 @@ static void setupMonitor(void){
 }
 @interface ODMenu:NSObject
 - (void)toggle:(id)sender;
+- (void)openFull:(id)sender;
+- (void)openSettings:(id)sender;
 - (void)halt:(id)sender;
 @end
 @implementation ODMenu
 -(void)toggle:(id)sender{od_event(3);}
+-(void)openFull:(id)sender{od_event(7);}
+-(void)openSettings:(id)sender{od_event(8);}
 -(void)halt:(id)sender{od_event(2);cancelAudio();clearMark();}
 @end
 static ODMenu *delegate;
@@ -835,6 +851,9 @@ void od_init(void *window){
     statusItem.button.accessibilityLabel=@"KiteDive";
     delegate=[ODMenu new];NSMenu *menu=[NSMenu new];
     [menu addItemWithTitle:@"显示或收起 KiteDive" action:@selector(toggle:) keyEquivalent:@""].target=delegate;
+    [menu addItemWithTitle:@"打开完整界面" action:@selector(openFull:) keyEquivalent:@""].target=delegate;
+    [menu addItemWithTitle:@"设置…" action:@selector(openSettings:) keyEquivalent:@","].target=delegate;
+    [menu addItem:[NSMenuItem separatorItem]];
     [menu addItemWithTitle:@"停止当前任务" action:@selector(halt:) keyEquivalent:@""].target=delegate;
     [menu addItem:[NSMenuItem separatorItem]];
     [menu addItemWithTitle:@"退出 KiteDive" action:@selector(terminate:) keyEquivalent:@"q"].target=NSApp;
@@ -1049,6 +1068,7 @@ static NSDictionary *bridge(NSDictionary *r){
     if([op isEqual:@"recognizeFrame"])return [r[@"clock"] boolValue]?musicClock(r):musicLocate(r);
     if([op isEqual:@"capture"])return captureRegion(r[@"target"],[r[@"epoch"] unsignedLongLongValue],NO,NO);
     if([op isEqual:@"key"])return readKey(r[@"base"]);
+    if([op isEqual:@"hasKey"])return hasKey(r[@"base"]);
     if([op isEqual:@"clearKey"])return clearKey(r[@"base"]);
     if([op isEqual:@"find"])return findWindow(r[@"token"])?:fail(@"找不到此窗口，请重新选择。");
     return mainCall(^NSDictionary *{
