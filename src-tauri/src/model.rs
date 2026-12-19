@@ -965,19 +965,21 @@ impl Gateway {
     pub async fn web_json(&self, system: &str, input: &Value) -> Result<Value,String> {
         self.query(MAIN,None,system,input).await
     }
-    pub async fn query(&self, model: &str, fallback: Option<&str>, system: &str, input: &Value) -> Result<Value,String> {
+    pub async fn query(&self, model: &str, fallback: Option<(&Gateway, &str)>, system: &str, input: &Value) -> Result<Value,String> {
         // A Gateway belongs to one task. A temporary outage must not cost a
         // fresh timeout on every hop, or divert another task's model choice.
-        let alternate=fallback.filter(|other|*other!=model);
+        let alternate = fallback.filter(|(gw, other)| gw.base != self.base || *other != model);
         let skip=alternate.is_some() && self.unavailable.lock().unwrap().iter().any(|id|id==model);
         let safe_input = redact_json(input, 8192);
         // Reasoning gateways can count hidden deliberation against this budget.
-        let request = |name: &str| self.chat(json!({"model":name,"stream":false,"max_tokens":4096,
+        let request = |name: &str| json!({"model":name,"stream":false,"max_tokens":4096,
             "messages":[{"role":"system","content":system},{"role":"user","content":safe_input.to_string()}]
-        }));
-        let response = match request(if skip {alternate.unwrap()} else {model}).await {
+        });
+        let (endpoint, name) = if skip { alternate.unwrap() } else { (self, model) };
+        let response = match endpoint.chat(request(name)).await {
             Err(e) if !skip && e.temporary && alternate.is_some() => {
-                let reply=request(alternate.unwrap()).await.map_err(|e|e.reason)?;
+                let (reserve, name) = alternate.unwrap();
+                let reply = reserve.chat(request(name)).await.map_err(|e| e.reason)?;
                 self.unavailable.lock().unwrap().push(model.to_owned());
                 reply
             }
@@ -1200,6 +1202,36 @@ pub fn parse(msg: &Value, execute: bool, w: i64, h: i64, task: &str) -> Result<A
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn web_fallback_keeps_provider_and_key_together_even_for_same_model_id() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+        fn serve(key: &'static str, status: u16, count: usize) -> (Gateway, std::thread::JoinHandle<()>) {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let base = format!("http://{}/v1", listener.local_addr().unwrap());
+            let gateway = Gateway::for_base(&base, key.into(), Some(5), None).unwrap();
+            let worker = std::thread::spawn(move || {
+                for _ in 0..count {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let headers: Vec<_> = BufReader::new(&stream).lines()
+                        .map(Result::unwrap).take_while(|s| !s.is_empty()).collect();
+                    assert!(headers.iter().any(|s| s.eq_ignore_ascii_case(&format!("authorization: Bearer {key}"))));
+                    let body = json!({"choices":[{"message":{"content":"{}"}}]}).to_string();
+                    write!(stream, "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                }
+            });
+            (gateway, worker)
+        }
+        let (primary, first) = serve("primary-test", 503, 1);
+        let (backup, second) = serve("backup-test", 200, 2);
+        for _ in 0..2 {
+            let reply = primary.query("same", Some((&backup, "same")), "test", &json!({})).await;
+            assert_eq!(reply.unwrap(), json!({}));
+        }
+        first.join().unwrap();
+        second.join().unwrap();
+    }
+
     fn message(input: Value) -> Value {
         json!({"tool_calls":[{"function":{"name":"next_step","arguments":input.to_string()}}]})
     }

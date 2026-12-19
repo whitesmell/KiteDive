@@ -31,28 +31,28 @@ fn valid(_: u64) -> Result<(), String> {
 }
 fn begin_draft(id:u64) -> Result<(),String> {valid(id)}
 fn update(_: u64, _: &str, _: &str) {}
-async fn gateway() -> Result<model::Gateway, String> {
-    unreachable!()
+async fn web_gateways(_: &mut live::Models, backup: bool)
+    -> Result<(model::Gateway, model::Gateway, Option<model::Gateway>), String> {
+    Ok((model::Gateway("planner"), model::Gateway("audit"), backup.then_some(model::Gateway("reserve"))))
 }
 mod model {
     use super::*;
     pub use live::{redact_before_truncate, redact_json, redact_str, Models};
-    pub struct Gateway;
+    pub struct Gateway(pub &'static str);
     impl Gateway {
         pub fn entry(&self,_:&str,_:&Models,_:bool,_:Option<Value>)->Option<Value>{None}
-        pub fn public_web() -> Result<Self, String> {
-            Ok(Self)
-        }
-        pub async fn query(&self, model: &str, fallback: Option<&str>, system: &str, body: &Value) -> Result<Value, String> {
+        pub async fn query(&self, model: &str, fallback: Option<(&Gateway, &str)>, system: &str, body: &Value) -> Result<Value, String> {
             if MOCK.with_borrow(|m|m.fault.starts_with("draft")) {
-                assert_eq!(fallback, Some("reserve"));
+                assert_eq!(fallback.map(|(gw, id)| (gw.0, id)), Some(("reserve", "reserve")));
+                assert_eq!(self.0, model);
                 assert_eq!(model, if body.get("candidate").is_some(){"audit"}else{"planner"});
             }
             assert!(!body.to_string().contains("private-token"));
             if MOCK.with_borrow(|m| matches!(m.fault.as_str(), "gateway" | "detour" | "mixed"))
                 && body.get("nodes").is_some()
             {
-                let reply = live::Gateway::public_web()?.query(model,fallback,system,body).await?;
+                let gw = live::Gateway::public_web()?;
+                let reply = gw.query(model, fallback.map(|(_, id)| (&gw, id)), system, body).await?;
                 println!("model={model} recovery={} decision={reply}", body["recovery"]);
                 return Ok(reply);
             }

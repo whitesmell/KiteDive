@@ -626,13 +626,38 @@ async fn gateway_for_base(
 }
 async fn gateway_for_binding(binding: Option<&model::RoleBinding>) -> Result<(Gateway, Option<String>), String> {
     if let Some(b) = binding {
-        if let Some(p) = model::find_provider(&b.provider_id) {
-            let gw = gateway_for_base(&p.base_url, p.timeout_secs, p.use_system_proxy).await?;
-            return Ok((gw, Some(b.model.clone())));
-        }
+        let p = model::find_provider(&b.provider_id).ok_or("找不到绑定的服务商，请重新配置。")?;
+        let gw = gateway_for_base(&p.base_url, p.timeout_secs, p.use_system_proxy).await?;
+        return Ok((gw, Some(b.model.clone())));
     }
     Ok((gateway().await?, None))
 }
+async fn web_gateways(
+    models: &mut model::Models,
+    backup: bool,
+) -> Result<(Gateway, Gateway, Option<Gateway>), String> {
+    async fn resolve(binding: Option<&model::RoleBinding>, name: &mut String) -> Result<Gateway, String> {
+        if let Some(binding) = binding {
+            let (gw, _) = gateway_for_binding(Some(binding)).await?;
+            *name = binding.model.clone();
+            return Ok(gw);
+        }
+        match Gateway::public_web() {
+            Ok(gw) => Ok(gw),
+            Err(_) => gateway().await,
+        }
+    }
+    let roles = model::runtime_config().role_bindings;
+    let primary = resolve(roles.primary.as_ref(), &mut models.primary).await?;
+    let verifier = resolve(roles.verifier.as_ref(), &mut models.verifier).await?;
+    let fallback = if backup {
+        Some(resolve(roles.fallback.as_ref(), &mut models.fallback).await?)
+    } else {
+        None
+    };
+    Ok((primary, verifier, fallback))
+}
+
 async fn gateway() -> Result<Gateway, String> {
     let base = model::endpoint()?;
     let cfg = model::runtime_config();
@@ -669,7 +694,7 @@ fn target_changed(before: &Value, after: &Value, action: &model::Action, target:
     }
     stale(before, after)
 }
-fn can_retry(allowed: bool, route: &str, temporary: bool, attempted: bool, fallback:&str) -> bool {
+fn can_retry<T: PartialEq>(allowed: bool, route: T, temporary: bool, attempted: bool, fallback: T) -> bool {
     allowed && route != fallback && temporary && !attempted
 }
 fn check_observation_complete(frame: &Value, execute: bool) -> Result<(), String> {
@@ -754,6 +779,9 @@ async fn agent(id: u64, t: Task) -> Result<(), String> {
     let mut before = frame(id, &target).await?;
     let mut route = primary_model.as_str();
     let mut active_gw = primary_gw;
+    let mut provider = bindings.primary.as_ref().map(|b| b.provider_id.as_str());
+    let fallback_provider = bindings.fallback.as_ref().map(|b| b.provider_id.as_str());
+    let mut using_backup = false;
     let mut repeat = 0;
     loop {
         valid(id)?;
@@ -767,7 +795,7 @@ async fn agent(id: u64, t: Task) -> Result<(), String> {
         update(
             id,
             "plan",
-            if route == fallback_model {
+            if using_backup {
                 "正在使用备用模型核对画面…"
             } else {
                 "正在识别窗口中的控件…"
@@ -782,15 +810,16 @@ async fn agent(id: u64, t: Task) -> Result<(), String> {
             Err(e)
                 if can_retry(
                     t.backup,
-                    route,
+                    (provider, route),
                     e.temporary,
                     !history.is_empty(),
-                    &fallback_model,
+                    (fallback_provider, fallback_model.as_str()),
                 ) =>
             {
-                if let Ok((fb_gw, _)) = gateway_for_binding(bindings.fallback.as_ref()).await {
-                    active_gw = fb_gw;
-                }
+                // Never send the fallback model through the previous provider.
+                active_gw = gateway_for_binding(bindings.fallback.as_ref()).await?.0;
+                provider = fallback_provider;
+                using_backup = true;
                 route = &fallback_model;
                 update(id, "observe", "正在切换到备用模型，重新取景…");
                 before = frame(id, &target).await?;
@@ -1420,6 +1449,16 @@ fn main() {
 mod tests {
     use super::*;
     #[tokio::test]
+    async fn missing_bound_provider_never_uses_default_credentials() {
+        let binding = model::RoleBinding {
+            provider_id: "removed-provider".into(),
+            model: "reserve".into(),
+        };
+        let err = gateway_for_binding(Some(&binding)).await.err().unwrap();
+        assert!(err.contains("找不到绑定的服务商"));
+    }
+
+    #[tokio::test]
     #[ignore = "Local gateway; synthetic public page only"]
     async fn web_synthetic_gateway() {
         let result = Gateway::public_web().unwrap().web_json(web::STEP,&json!({
@@ -1491,6 +1530,8 @@ mod tests {
     }
     #[test]
     fn no_replay() {
+        assert!(can_retry(true, ("local", MAIN), true, false, ("other", MAIN)));
+        assert!(!can_retry(true, ("other", MAIN), true, false, ("other", MAIN)));
         assert!(can_retry(true, MAIN, true, false,BACKUP));
         assert!(!can_retry(true, MAIN, true, true,BACKUP));
         assert!(!can_retry(true, BACKUP, true, false,BACKUP));

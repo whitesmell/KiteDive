@@ -680,13 +680,22 @@ function App() {
     } else {
       next[role] = { providerId, model };
     }
+    setWebAllowed(false);
+    localStorage.setItem("webAllowed", "off");
     setRoleBindings(next);
     try {
       await send("set_role_bindings", next);
       await refresh();
     } catch (e) {
+      setRoleBindings(info?.roleBindings ?? {});
       fail(e);
     }
+  };
+  const destinations = (web: boolean) => {
+    const bases = roles
+      .filter(role => (web || role !== "verifier") && (backup || role !== "fallback"))
+      .map(role => info?.providers?.find(p => p.id === roleBindings[role]?.providerId)?.baseUrl ?? info?.base);
+    return [...new Set(bases)].filter(Boolean).join(", ");
   };
   const startWeb = async (confirm?: HighRiskConfirm) => {
     if (
@@ -1930,6 +1939,15 @@ function App() {
                           <option key={id} value={id} />
                         ))}
                       </datalist>
+                      {info?.providers?.filter(p =>
+                        p.baseUrl !== info.base && roles.some(role => roleBindings[role]?.providerId === p.id)
+                      ).map(p => (
+                        <button type="button" key={p.id} className="row" title={p.baseUrl}
+                          onClick={() => void call("prompt_provider_key", { providerId: p.id })}>
+                          <span><KeyRound />{p.name} · {t("cc.setKeychainKey")}</span>
+                          <ChevronRight />
+                        </button>
+                      ))}
                       {roles.map((role, i) => (
                         <label key={role} className="row" style={{ gap: 6 }}>
                           <span>
@@ -1973,7 +1991,7 @@ function App() {
                               }
                             }}
                           />
-                          {models && (
+                          {models && !roleBindings[role] && (
                             <span className="cc-model-check">
                               {models.ids.includes(routes[role])
                                 ? "✓"
@@ -2268,7 +2286,7 @@ function App() {
                 </div>
               )}
               <blockquote>{text}</blockquote>
-              <p>{t("web.intro", { base: info?.base ?? "" })}</p>
+              <p>{t("web.intro", { base: destinations(true) })}</p>
               <p>
                 {t("web.models", { primary: routes.primary, verifier: routes.verifier })}
                 {backup ? t("web.modelsFallback", { fallback: routes.fallback }) : ""}
@@ -2318,7 +2336,7 @@ function App() {
               <blockquote>{text}</blockquote>
               <p>
                 {t("consent.intro", {
-                  base: info?.base ?? "",
+                  base: destinations(false),
                   primary: routes.primary,
                   fallback: backup ? t("consent.fallbackOr", { fallback: routes.fallback }) : "",
                 })}

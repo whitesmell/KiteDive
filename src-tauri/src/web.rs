@@ -1,5 +1,5 @@
 //! A bounded read-only agent. Model decisions are data, never keyboard events.
-use crate::{model::Gateway, platform::run, update, valid};
+use crate::{platform::run, update, valid};
 use reqwest::Url;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -1163,12 +1163,10 @@ pub async fn execute_scoped(
     if !valid_activate(activate) {
         return Err("暂不支持此目标应用。".into());
     }
-    let gw = match Gateway::public_web() {
-        Ok(g) => g,
-        Err(_) => crate::gateway().await?,
-    };
+    let mut models = models;
+    let (gw, verifier, reserve) = crate::web_gateways(&mut models, backup).await?;
     valid(id)?;
-    let fallback=backup.then_some(models.fallback.as_str());
+    let fallback = reserve.as_ref().map(|g| (g, models.fallback.as_str()));
     let mut model_calls = 0usize;
     let mut reused_tabs = 0usize;
     let mut cross_window_tabs = 0usize;
@@ -1427,9 +1425,9 @@ pub async fn execute_scoped(
                 update(id,"check","标识一致，直接进入验收");
                 json!({"done":quote})
             }else{
-            let planner=if recovery.is_some() && retries>0 {&models.verifier}else{&models.primary};
+            let (planner_gw, planner) = if recovery.is_some() && retries > 0 { (&verifier, &models.verifier) } else { (&gw, &models.primary) };
             model_calls += 1;
-            gw.query(planner,fallback,
+            planner_gw.query(planner,fallback,
                     STEP,
                     &crate::model::redact_json(&json!({
                         "orderedFeed":feed(&rows),
@@ -1512,7 +1510,7 @@ pub async fn execute_scoped(
                         set_trace_hint(id, Some(&address), None, Some(&quote));
                         update(id, "check", "正在独立验证任务结果");
                         model_calls += 1;
-                        let verdict = gw
+                        let verdict = verifier
                             .query(&models.verifier,fallback,
                                 VERIFY,
                                 &crate::model::redact_json(&json!({"task":task,"history":route.history,"candidate":quote,
