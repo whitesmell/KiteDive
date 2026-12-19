@@ -80,7 +80,7 @@ KiteDive v0.5.1 in English. The replay and confirmation screens use sample tasks
 
 - **Evidence-checked browser navigation** — Reads Chrome or Safari via macOS Accessibility (no screenshots required), follows links, recovers from stale or dead-end pages, reuses existing tabs across windows, and verifies quoted evidence against the live page before reporting completion.
 - **Cross-app handoff & checkpoints** — Appends verified excerpts and source URLs into a new, unsaved TextEdit document with readback verification and optional final switch to Finder / Calculator / TextEdit. Disk checkpoints allow resuming interrupted web tasks within 5 minutes while a one-shot write guard prevents duplicate writes.
-- **Persistent offline voice (`Silero VAD` + `SenseVoice`)** — Reusable `KiteDiveASR --daemon` worker loads ONNX once and serves warm local transcriptions (~17.6× faster on subsequent utterances). Supports hands-free local app launches, QQ Music playback, punctuated single-replacement corrections (e.g. `播放光辉岁月，改成海阔天空`), and voice pause/stop controls.
+- **Persistent offline voice (`Silero VAD` + `SenseVoice`)** — Reusable `KiteDiveASR --daemon` worker loads ONNX once and serves warm local transcriptions (~17.6× faster on subsequent utterances). Supports hands-free local app launches, QQ Music playback, punctuated single-replacement corrections (Mandarin in-utterance corrections), and voice pause/stop controls.
 - **General desktop execution guards** — Distinguishes unknown/truncated AX scans from inspected trees (blocking gateway uploads when incomplete), disambiguates duplicate controls as `ParentTitle > Name`, enforces a `<= 150ms` pre-write target-settle check (zero retry on drift), and verifies Finder sort column/direction or TextEdit readback after actions.
 - **Read-only Control Center & redacted replay** — Pure-white ceramic dual-tab Control Center with direct permission rechecks, configurable screenshot-hiding (`NSWindowSharingNone`), amber desktop-write capsule badge, 3 onboarding walkthroughs (2 work with zero API key), and a frame-by-frame redacted task timeline.
 - **Built-in offline diagnostics & guarded MCP server** — Run `--doctor` for zero-credential health checks or `--mcp` to expose a JSON-RPC 2.0 stdio server protected by `ObserveFirstGuard` (30s single-use observation UUID + version optimistic lock).
@@ -99,7 +99,7 @@ KiteDive enforces security invariants in both native code and Rust before any pa
 | --- | --- |
 | **Outbound redaction** | `redact_before_truncate` scans and redacts `sk-*`, `Bearer`, `gh*`, `AKIA`, `AIza`, `xox*`, JWT, PEM keys, and sensitive URL/KV parameters *before* UTF-8 safe truncation — zero leakage across truncation boundaries. |
 | **SecureInput & password guard** | Fail-Closed interception on `IsSecureEventInputEnabled()` and `AXSecureTextField` (role, subrole, and CN/EN sensitive labels) before reading any `kAXValueAttribute` or capturing pixels. |
-| **Self-window exclusion** | Single-window `SCContentFilter` strictly skips KiteDive's own PID. Optional **系统截屏自动隐藏浮窗** toggle switches `composer.sharingType` to `NSWindowSharingNone`. |
+| **Self-window exclusion** | Single-window `SCContentFilter` strictly skips KiteDive's own PID. Optional **Hide window from screenshots** toggle switches `composer.sharingType` to `NSWindowSharingNone`. |
 | **AX anti-hang timeout** | Every `AXUIElementSetMessagingTimeout` and recursive traversal deadline is bounded to `<= 400ms`. |
 | **High-risk hard floor** | Blocks `Cmd+Q` / `Cmd+W` / `AXCloseButton`, destructive deletes, payments, and privilege escalation (`sudo`/`chmod`/`keychain`). Confirmations require pointer clicks after a `350ms` arming timer — voice, `Enter`, and `Space` are blocked. |
 | **Credential isolation** | Switching `BaseURL` calls Keychain `clearKey`, invalidates the cached endpoint, and blocks reuse of the old `OPENAI_API_KEY` environment variable in both `gateway()` and `Gateway::public_web()`. Switching models resets `webAllowed`. |
@@ -119,8 +119,8 @@ KiteDive enforces security invariants in both native code and Rust before any pa
 
 ## Quick Start
 
-1. Press **`⌃⌥Space`** to toggle the floating capsule. Right-click (or press **`⌥↓`**) to expand **执行** (Execute) / **指引** (Guide).
-2. **Try offline (no API key):** click **应用启动** in the quick-start list or type `打开计算器` / `open Calculator`.
+1. Press **`⌃⌥Space`** to toggle the floating capsule. Right-click (or press **`⌥↓`**) to expand **Execute** / **Guide**.
+2. **Try offline (no API key):** click **App Launch** in the quick-start list or type `open Calculator`.
 3. **Dictate hands-free:** press **`⌘D`** to speak. Safe local app launches, QQ Music commands, and pause/stop run directly; high-risk or desktop-write commands always require manual pointer confirmation.
 4. **Try a stale-link web query:** leave the target window unselected, [configure a gateway](#configure-a-model-gateway), and paste:
 
@@ -129,14 +129,14 @@ Open https://github.com/rust-lang/rust/releases/tag/1.80.0.
 If that release is out of date, find the latest stable Rust release and open its details.
 ```
 
-Append `然后在文本编辑中新建文稿，写入证据和链接` to transfer the checked excerpt and source URL into a new unsaved TextEdit document, or `最后切换到计算器` to switch apps after completion.
+You can also ask KiteDive to create a new unsaved TextEdit document with the verified excerpt and source URL, or switch to Finder, Calculator, or TextEdit after completion (see the [Chinese README](README.zh-CN.md) for the Mandarin trigger phrases).
 
 ### Configure a model gateway
 
 KiteDive expects an OpenAI-compatible gateway at `http://127.0.0.1:3425/v1` by default (`/models` and `/chat/completions`). Remote endpoints must use HTTPS.
 
-- Save your API key in macOS Keychain via **Control Center → 进阶分工** (`⌘,`).
-- Set separate **主模型** (primary), **网页验收** (verifier), and **备用模型** (fallback) IDs and click **检查模型** to verify availability.
+- Save your API key in macOS Keychain via **Control Center → Routing** (`⌘,`).
+- Set separate **Primary**, **Verifier**, and **Fallback** model IDs and click **Check models** to verify availability.
 - Override the endpoint with `OPENAI_BASE_URL`; if set, `OPENAI_API_KEY` only applies to that matching base URL and is never leaked after switching endpoints.
 
 ---
