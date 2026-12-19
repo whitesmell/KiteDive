@@ -70,7 +70,7 @@ type Info = {
   hideFromCapture?: boolean;
   base: string;
   env: boolean;
-  hasKey?: boolean;
+  missingModelKey?: boolean;
   shortcut: string;
   asrModel?: string;
   rankModel?: string;
@@ -320,6 +320,7 @@ function App() {
     translate(locale, key, vars);
   useEffect(() => {
     setDocumentLang(locale);
+    void send("menu_locale", { locale }).catch(() => {});
   }, [locale]);
   const [s, setS] = useState(first),
     [info, setInfo] = useState<Info>(),
@@ -444,7 +445,7 @@ function App() {
   }, [working, phase]);
   const showSlow = working && phase === "plan" && slow;
   const missingPermissions = !!info && (!info.screen || !info.ax);
-  const missingModel = !!info && !info.hasKey && !info.env;
+  const missingModel = info?.missingModelKey === true;
   const needsSetup = missingPermissions || missingModel;
   const showSetupPrompt =
     pill && !folded && !active && !showSlow && !setupDismissed && needsSetup;
@@ -595,7 +596,7 @@ function App() {
     });
     obs.observe(el);
     return () => obs.disconnect();
-  }, [width, pill, working, showSlow, folded]);
+  }, [width, pill, working, showSlow, folded, showSetupPrompt]);
   useEffect(() => {
     const note = pill ? caption : "";
     void send("caption", {

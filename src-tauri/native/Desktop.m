@@ -825,6 +825,25 @@ static void setupMonitor(void){
 -(void)halt:(id)sender{od_event(2);cancelAudio();clearMark();}
 @end
 static ODMenu *delegate;
+static void installStatusMenu(NSString *locale){
+    NSArray<NSString *> *titles;
+    if([locale hasPrefix:@"en"]){
+        titles=@[@"Show or Hide KiteDive", @"Open Full View", @"Settings…", @"Stop Current Task", @"Quit KiteDive"];
+    }else if([locale hasPrefix:@"ja"]){
+        titles=@[@"KiteDive を表示／非表示", @"メイン画面を開く", @"設定…", @"現在のタスクを停止", @"KiteDive を終了"];
+    }else{
+        titles=@[@"显示或收起 KiteDive", @"打开完整界面", @"设置…", @"停止当前任务", @"退出 KiteDive"];
+    }
+    NSMenu *menu=[NSMenu new];
+    [menu addItemWithTitle:titles[0] action:@selector(toggle:) keyEquivalent:@""].target=delegate;
+    [menu addItemWithTitle:titles[1] action:@selector(openFull:) keyEquivalent:@""].target=delegate;
+    [menu addItemWithTitle:titles[2] action:@selector(openSettings:) keyEquivalent:@","].target=delegate;
+    [menu addItem:[NSMenuItem separatorItem]];
+    [menu addItemWithTitle:titles[3] action:@selector(halt:) keyEquivalent:@""].target=delegate;
+    [menu addItem:[NSMenuItem separatorItem]];
+    [menu addItemWithTitle:titles[4] action:@selector(terminate:) keyEquivalent:@"q"].target=NSApp;
+    statusItem.menu=menu;
+}
 void od_init(void *window){
     composer=(__bridge NSWindow *)window;
     composer.level=NSFloatingWindowLevel;
@@ -849,15 +868,8 @@ void od_init(void *window){
     badge.size=NSMakeSize(20,20);
     statusItem.button.image=badge;
     statusItem.button.accessibilityLabel=@"KiteDive";
-    delegate=[ODMenu new];NSMenu *menu=[NSMenu new];
-    [menu addItemWithTitle:@"显示或收起 KiteDive" action:@selector(toggle:) keyEquivalent:@""].target=delegate;
-    [menu addItemWithTitle:@"打开完整界面" action:@selector(openFull:) keyEquivalent:@""].target=delegate;
-    [menu addItemWithTitle:@"设置…" action:@selector(openSettings:) keyEquivalent:@","].target=delegate;
-    [menu addItem:[NSMenuItem separatorItem]];
-    [menu addItemWithTitle:@"停止当前任务" action:@selector(halt:) keyEquivalent:@""].target=delegate;
-    [menu addItem:[NSMenuItem separatorItem]];
-    [menu addItemWithTitle:@"退出 KiteDive" action:@selector(terminate:) keyEquivalent:@"q"].target=NSApp;
-    statusItem.menu=menu;
+    delegate=[ODMenu new];
+    installStatusMenu(NSLocale.preferredLanguages.firstObject);
     [NSTimer scheduledTimerWithTimeInterval:0.3 repeats:YES block:^(NSTimer *timer){
         if(marker&&(!od_live(markedEpoch)||!front(markedTarget)))clearMark();
     }];
@@ -1111,6 +1123,10 @@ static NSDictionary *bridge(NSDictionary *r){
         if([op isEqual:@"info"]){
             setupMonitor();
             return @{@"screen":@(CGPreflightScreenCaptureAccess()),@"ax":@(AXIsProcessTrusted()&&globalListener!=nil),@"mic":@([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]==AVAuthorizationStatusAuthorized),@"shortcut":shortcut?([NSUserDefaults.standardUserDefaults boolForKey:@"useOption"]?@"⌃⌥Space":@"⌃⇧Space"):@"未注册",@"secureInput":@(isSecureInputActive()),@"hideFromCapture":@(composer && composer.sharingType==NSWindowSharingNone)};
+        }
+        if([op isEqual:@"menuLocale"]){
+            installStatusMenu(r[@"locale"]);
+            return @{};
         }
         if([op isEqual:@"privacyCapture"]){
             if(composer)composer.sharingType=[r[@"hide"] boolValue]?NSWindowSharingNone:NSWindowSharingReadOnly;

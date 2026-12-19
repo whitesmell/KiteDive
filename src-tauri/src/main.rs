@@ -151,6 +151,10 @@ fn resolve_api_key_for_base(
     keychain_key.trim().to_owned()
 }
 
+fn needs_keychain_check(base: &str, matching_env_key: bool) -> bool {
+    !model::is_loopback_endpoint(base) && !matching_env_key
+}
+
 fn env_key_applies_to(base: &str) -> bool {
     if BASE_SWITCHED.load(Ordering::SeqCst) {
         return false;
@@ -1375,21 +1379,22 @@ async fn request(window: tauri::WebviewWindow, op: String, data: Value) -> Resul
             let base=model::endpoint()?;
             let cfg=model::runtime_config();
             let env_applies=env_key_applies_to(&base);
-            let mut has_key=env_applies;
-            if !has_key {
-                let check_base = cfg.role_bindings.primary.as_ref()
-                    .and_then(|b| model::find_provider(&b.provider_id))
-                    .map(|p| p.base_url)
-                    .unwrap_or_else(|| base.clone());
-                if env_key_applies_to(&check_base) {
-                    has_key = true;
-                } else if let Ok(v) = run(json!({"op":"hasKey","base":check_base})).await {
-                    has_key = v["has"] == true;
+            // The default gateway's key says nothing about a different primary provider.
+            let primary = match cfg.role_bindings.primary.as_ref() {
+                Some(binding) => model::find_provider(&binding.provider_id).map(|p| p.base_url),
+                None => Some(base.clone()),
+            };
+            let missing_key = match primary {
+                None => true,
+                Some(url) if needs_keychain_check(&url, env_key_applies_to(&url)) => {
+                    run(json!({"op":"hasKey","base":url})).await
+                        .map(|v| v["has"] != true).unwrap_or(true)
                 }
-            }
+                Some(_) => false,
+            };
             info["base"]=json!(&base);
             info["env"]=json!(env_applies);
-            info["hasKey"]=json!(has_key);
+            info["missingModelKey"]=json!(missing_key);
             info["asrModel"]=json!(model::active_asr_model());
             info["rankModel"]=json!(model::active_rank_model());
             info["timeoutSecs"]=json!(cfg.timeout_secs.unwrap_or(30));
@@ -1397,6 +1402,7 @@ async fn request(window: tauri::WebviewWindow, op: String, data: Value) -> Resul
             info["providers"]=json!(model::list_providers());
             info["roleBindings"]=json!(cfg.role_bindings);
             Ok(info)}
+        "menu_locale"=>run(json!({"op":"menuLocale","locale":data["locale"].as_str().unwrap_or("zh-CN")})).await,
         "privacy_capture"=>run(json!({"op":"privacyCapture","hide":data["hide"]==true})).await,
         "list"|"shortcut"|"finish"=>run(json!({"op":op})).await,
         "key"=>run(json!({"op":"prompt","base":model::endpoint()?})).await,
@@ -1484,6 +1490,15 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn setup_uses_the_primary_endpoint_key_policy() {
+        for url in ["http://127.0.0.1:3425/v1", "http://localhost:11434/v1", "http://[::1]/v1"] {
+            assert!(!needs_keychain_check(url, false));
+        }
+        assert!(needs_keychain_check("https://localhost.example.org/v1", false));
+        assert!(!needs_keychain_check("https://api.example.org/v1", true));
+    }
+
     #[tokio::test]
     async fn missing_bound_provider_never_uses_default_credentials() {
         let binding = model::RoleBinding {
