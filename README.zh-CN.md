@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/whitesmell/KiteDive/releases/tag/v0.5.2"><img src="https://img.shields.io/badge/version-v0.5.2-096edc?style=flat-square" alt="版本 v0.5.2"></a>
+  <a href="https://github.com/whitesmell/KiteDive/releases/tag/v0.5.3"><img src="https://img.shields.io/badge/version-v0.5.3-096edc?style=flat-square" alt="版本 v0.5.3"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon">
   <img src="https://img.shields.io/badge/stack-Rust%20%2B%20Tauri%202%20%2B%20React-1e293b?style=flat-square" alt="Rust + Tauri 2 + React">
   <img src="https://img.shields.io/badge/voice-Silero%20VAD%20%2B%20SenseVoice%20%E7%A6%BB%E7%BA%BF-059669?style=flat-square" alt="离线语音">
@@ -23,7 +23,7 @@
 
 <p align="center">
   <a href="#界面预览">界面预览</a> ·
-  <a href="#v052-核心亮点">核心亮点</a> ·
+  <a href="#v053-核心亮点">核心亮点</a> ·
   <a href="#安全与隐私硬下限">安全与隐私</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#命令行体检---doctor-与-mcp-服务">体检与 MCP</a> ·
@@ -33,18 +33,18 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/zh-CN/capsule-light.png" width="520" alt="KiteDive 38px 悬浮轻胶囊与 Kiki 探头">
+  <img src="assets/screenshots/zh-CN/capsule-light.png" width="520" alt="KiteDive 悬浮胶囊、Kiki 与权限设置提示">
 </p>
 
-**[下载 KiteDive v0.5.2（DMG）](https://github.com/whitesmell/KiteDive/releases/download/v0.5.2/KiteDive-v0.5.2-macOS-arm64.dmg)** · macOS 14+ · Apple Silicon · [更新说明](https://github.com/whitesmell/KiteDive/releases/tag/v0.5.2) · [SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.5.2/SHA256SUMS)
+**[下载 KiteDive v0.5.3（DMG）](https://github.com/whitesmell/KiteDive/releases/download/v0.5.3/KiteDive-v0.5.3-macOS-arm64.dmg)** · macOS 14+ · Apple Silicon · [更新说明](https://github.com/whitesmell/KiteDive/releases/tag/v0.5.3) · [SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.5.3/SHA256SUMS)
 
-构建 21 支持为主模型、网页验收和备用模型分别选择服务商。打开 DMG，将 KiteDive 拖入「应用程序」。应用采用本地签名，未经 Apple 公证，macOS 可能阻止首次启动。
+构建 22 新增菜单栏入口和胶囊下方的设置提示。打开 DMG，将 KiteDive 拖入「应用程序」。应用采用本地签名，未经 Apple 公证，macOS 可能阻止首次启动。
 
 ---
 
 ## 界面预览
 
-进阶分工截图来自 v0.5.2，其他界面截图来自 v0.5.1。图中使用示例数据。
+KiteDive v0.5.3 中文界面。权限状态、任务回放和确认页面使用示例数据。
 
 <table>
   <tr>
@@ -76,7 +76,10 @@
 
 ---
 
-## v0.5.2 核心亮点
+## v0.5.3 核心亮点
+
+- **从菜单栏打开完整界面**。点击 KiteDive 菜单栏图标，选择「打开完整界面」或「设置…」。五个菜单项会跟随应用的中文、英文或日语设置切换。
+- **按提示完成配置**。缺少屏幕录制、辅助功能权限或远程主模型密钥时，点击胶囊下方的提示即可打开设置。关闭提示后窗口立即收起。本机回环网关（如本地 Ollama）无需密钥，也不会触发缺少密钥的提示。
 
 - **按任务角色选择服务商**。例如，用本地网关规划浏览路径，交给另一家服务商核验网页原文。开始前可查看数据将发往哪些地址。备用网关初始化失败时，任务会停止，避免将备用模型请求误发给原服务商。
 
@@ -121,7 +124,7 @@
 
 ## 快速开始
 
-1. 按 **`⌃⌥Space`** 唤起 38px 悬浮轻胶囊；右键（或按 **`⌥↓`**）展开 **执行** / **指引** 面板。
+1. 按 **`⌃⌥Space`** 唤起悬浮胶囊。双击或右键点击 Kiki，或按 **`⌥↓`** 展开完整界面。
 2. **离线零配置体验：** 点击展开首页的 **应用启动** 演练行，或直接输入 `打开计算器`（无需 API Key）。
 3. **免键鼠语音操作：** 按 **`⌘D`** 开始说话。本机应用启动、QQ 音乐点歌及暂停/停止指令可直接语音执行；高危与桌面写入操作始终强制人工鼠标确认。
 4. **体验旧入口自动回退：** 保持目标窗口未选中，[配置模型网关](#配置模型网关) 后粘贴：

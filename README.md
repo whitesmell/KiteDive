@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/whitesmell/KiteDive/releases/tag/v0.5.2"><img src="https://img.shields.io/badge/version-v0.5.2-096edc?style=flat-square" alt="Version v0.5.2"></a>
+  <a href="https://github.com/whitesmell/KiteDive/releases/tag/v0.5.3"><img src="https://img.shields.io/badge/version-v0.5.3-096edc?style=flat-square" alt="Version v0.5.3"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon">
   <img src="https://img.shields.io/badge/stack-Rust%20%2B%20Tauri%202%20%2B%20React-1e293b?style=flat-square" alt="Rust + Tauri 2 + React">
   <img src="https://img.shields.io/badge/voice-Silero%20VAD%20%2B%20SenseVoice%20Offline-059669?style=flat-square" alt="Offline voice">
@@ -23,7 +23,7 @@
 
 <p align="center">
   <a href="#screenshots">Screenshots</a> ·
-  <a href="#highlights-in-v052">Highlights</a> ·
+  <a href="#highlights-in-v053">Highlights</a> ·
   <a href="#safety--privacy-hard-floor">Safety &amp; Privacy</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#cli-doctor--mcp-server">Doctor &amp; MCP</a> ·
@@ -33,18 +33,18 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/en/capsule-light.png" width="520" alt="KiteDive compact 38px floating capsule with Kiki mascot">
+  <img src="assets/screenshots/en/capsule-light.png" width="520" alt="KiteDive capsule with Kiki and a permissions prompt">
 </p>
 
-**[Download KiteDive v0.5.2 (DMG)](https://github.com/whitesmell/KiteDive/releases/download/v0.5.2/KiteDive-v0.5.2-macOS-arm64.dmg)** · macOS 14+ · Apple Silicon · [Release notes](https://github.com/whitesmell/KiteDive/releases/tag/v0.5.2) · [SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.5.2/SHA256SUMS)
+**[Download KiteDive v0.5.3 (DMG)](https://github.com/whitesmell/KiteDive/releases/download/v0.5.3/KiteDive-v0.5.3-macOS-arm64.dmg)** · macOS 14+ · Apple Silicon · [Release notes](https://github.com/whitesmell/KiteDive/releases/tag/v0.5.3) · [SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.5.3/SHA256SUMS)
 
-Build 21 lets you choose a different provider for planning, web verification and fallback. Open the DMG and drag KiteDive into Applications. The app is ad hoc signed and has not been notarized by Apple, so macOS may block the first launch.
+Build 22 adds menu bar shortcuts and a setup prompt below the capsule. Open the DMG and drag KiteDive into Applications. The app is ad hoc signed and has not been notarized by Apple, so macOS may block the first launch.
 
 ---
 
 ## Screenshots
 
-The Routing tab shows v0.5.2. Other views are from v0.5.1. The examples use sample data.
+KiteDive v0.5.3 in English. The permission states, replay and confirmation screens use sample data.
 
 <table>
   <tr>
@@ -76,7 +76,10 @@ The Routing tab shows v0.5.2. Other views are from v0.5.1. The examples use samp
 
 ---
 
-## Highlights in v0.5.2
+## Highlights in v0.5.3
+
+- **Open the full view from the menu bar.** Select **Open Full View** or **Settings…** from the KiteDive menu. All five menu items follow the app language (English, Chinese or Japanese).
+- **See what needs setup.** If Screen Recording, Accessibility or a remote primary model key is missing, click the prompt below the capsule to open Settings. Dismissing it shrinks the window immediately. Local loopback gateways such as Ollama work without a key.
 
 - **Choose a provider for each role.** Keep planning on your local gateway and send verification to a separate service. Review the destinations before starting. If a fallback gateway cannot be initialized, KiteDive stops instead of sending the fallback model ID to the original provider.
 
@@ -121,7 +124,7 @@ KiteDive enforces security invariants in both native code and Rust before any pa
 
 ## Quick Start
 
-1. Press **`⌃⌥Space`** to toggle the floating capsule. Right-click (or press **`⌥↓`**) to expand **Execute** / **Guide**.
+1. Press **`⌃⌥Space`** to show the capsule. Double-click or right-click Kiki, or press **`⌥↓`**, to open the full view.
 2. **Try offline (no API key):** click **App Launch** in the quick-start list or type `open Calculator`.
 3. **Dictate hands-free:** press **`⌘D`** to speak. Safe local app launches, QQ Music commands, and pause/stop run directly; high-risk or desktop-write commands always require manual pointer confirmation.
 4. **Try a stale-link web query:** leave the target window unselected, [configure a gateway](#configure-a-model-gateway), and paste:
