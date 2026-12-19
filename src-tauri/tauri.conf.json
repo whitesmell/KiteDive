@@ -1,6 +1,6 @@
 {
   "productName": "KiteDive",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "identifier": "app.kitedive.desktop",
   "build": { "frontendDist": "../dist" },
   "app": {
@@ -10,8 +10,8 @@
       {
         "label": "main",
         "title": "KiteDive",
-        "width": 320,
-        "height": 56,
+        "width": 340,
+        "height": 60,
         "resizable": false,
         "decorations": false,
         "transparent": true,

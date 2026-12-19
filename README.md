@@ -74,6 +74,18 @@ open release/KiteDive.app
 
 The first build downloads and checksums the speech models and runtime libraries. The app is locally signed and has not been notarized. Use `npm run mac -- --dmg` to build a disk image or `npm test` to build the frontend and run the default Rust tests.
 
+## Local development notes
+
+Routine iterations increment the patch version within 0.4.x. Advancing to 0.5 requires a significant capability milestone with documented acceptance results.
+
+Use **暂停任务** and **继续** to pause a web task and resume it within five minutes. KiteDive checks the document again before continuing. Interrupting a desktop write stops the operation. To request an app switch after a web query or draft, append “最后切换到计算器”, “最后切换到访达” or “最后切换到文本编辑”. Review the destination before confirming.
+
+The app keeps up to four successful entry plans in memory for five minutes. Each run reads the page again. During web-to-editor handoff, movement and scrolling alone do not cancel a task. Click, type, press Esc twice or use Stop to take over. A temporary gateway failure can switch the rest of that task to the configured fallback.
+
+The local build supports separate primary, web verification and fallback model IDs in Preferences. Use **检查模型** to list gateway models. Settings apply to the next task. After an interruption or app restart, resubmit the same web query within five minutes to reuse its checkpoint when the original browser document still matches; once a desktop write is dispatched, recovery is blocked to prevent duplicate writes.
+
+To request an unsaved TextEdit draft, append “然后在文本编辑中新建文稿，写入证据和链接” to a public web query. Confirm **查询并新建文稿** to transfer a verified excerpt and its URL. This action requires Accessibility access. The app checks the new empty window and reads the result back. It never retries an uncertain write automatically.
+
 ## License
 
 KiteDive source code is available under the [MIT License](LICENSE). The models and libraries downloaded by the [speech packaging script](scripts/bundle-speech.sh) retain their respective licenses.

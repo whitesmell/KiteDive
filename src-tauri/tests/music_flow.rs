@@ -282,15 +282,58 @@ fn correction_never_becomes_a_search_term() {
     for s in [
         "打开 qq 音乐播放光辉岁月改成海阔天空",
         "打开qq 音乐播放光辉岁月改成海阔天空",
+        "打开QQ音乐播放光辉岁月改成海阔天空",
         "QQ音乐播放光辉岁月换成",
         "QQ音乐播放光辉岁月不对",
+        // Half-sentence
+        "打开QQ音乐，播放光辉岁月，改成",
+        "QQ音乐播放光辉岁月，改为播放",
+        // Multiple revisions
+        "打开QQ音乐，播放光辉岁月，改成海阔天空，再改成真的爱你",
+        "打开QQ音乐，播放光辉岁月，改成海阔天空改成真的爱你",
+        // Negations
+        "打开QQ音乐，播放光辉岁月，不要改成海阔天空",
+        "打开QQ音乐，播放光辉岁月，别换成海阔天空",
+        "打开QQ音乐，播放光辉岁月，不用改",
+        "打开QQ音乐，播放光辉岁月，算了",
+        // Invalid characters / overly long
+        "打开QQ音乐，播放光辉岁月，改成海阔天空@bad",
+        "打开QQ音乐，播放光辉岁月，改成一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六",
     ] {
-        assert_eq!(music::song(s), None);
+        assert_eq!(music::song(s), None, "expected draft (None) for: {s}");
     }
     assert_eq!(
         music::song("QQ音乐播放《改成海阔天空》").as_deref(),
         Some("改成海阔天空")
     );
+    assert_eq!(
+        music::song("打开QQ音乐，播放《我的祖国》").as_deref(),
+        Some("我的祖国")
+    );
+    assert_eq!(
+        music::song("打开我 q q 音乐播放我的祖国").as_deref(),
+        Some("我的祖国")
+    );
+}
+
+#[test]
+fn punctuated_single_replacement_resolves_target_song() {
+    for (speech, title) in [
+        ("打开 QQ 音乐播放光辉岁月，改成海阔天空", "海阔天空"),
+        ("QQ 音乐播放光辉岁月，换成海阔天空", "海阔天空"),
+        ("打开QQ音乐，播放光辉岁月，改为播放海阔天空", "海阔天空"),
+        ("打开QQ音乐播放光辉岁月;换为放一首海阔天空", "海阔天空"),
+        ("QQ音乐播放光辉岁月，改播听海阔天空", "海阔天空"),
+        ("打开QQ音乐，播放光辉岁月，改成《我的祖国》", "我的祖国"),
+        ("打开QQ音乐，播放我的祖国，换成我的歌", "我的歌"),
+    ] {
+        let req = music::parse(speech).unwrap_or_else(|| panic!("expected Some for: {speech}"));
+        assert_eq!(req.title, title, "for: {speech}");
+        assert_eq!(req.artist, None, "for: {speech}");
+    }
+    let with_artist = music::parse("打开QQ音乐，播放光辉岁月，改成BEYOND的《海阔天空》").unwrap();
+    assert_eq!(with_artist.title, "海阔天空");
+    assert_eq!(with_artist.artist.as_deref(), Some("BEYOND"));
 }
 
 #[tokio::test]

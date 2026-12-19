@@ -61,6 +61,14 @@ pub struct Request {
 
 pub fn parse(text: &str) -> Option<Request> {
     let raw = request_body(text)?;
+    if let Some(req) = parse_song_target(raw) {
+        return Some(req);
+    }
+    parse_single_replacement(raw)
+}
+
+fn parse_song_target(raw: &str) -> Option<Request> {
+    let raw = raw.trim();
     let (artist, raw) = if let Some((name, title)) = raw
         .split_once("的《")
         .filter(|_| raw.ends_with('》') && !raw.starts_with('《'))
@@ -100,6 +108,32 @@ pub fn parse(text: &str) -> Option<Request> {
     })
 }
 
+fn parse_single_replacement(raw: &str) -> Option<Request> {
+    let mut parts = raw.split(['，', ',', '。', '；', ';']);
+    let first = parts.next()?.trim();
+    let second = parts.next()?.trim();
+    if parts.next().is_some() || first.is_empty() || second.is_empty() {
+        return None;
+    }
+    // Segment 1 must be a valid song title/request.
+    parse_song_target(first)?;
+    // Segment 2 must start with a single positive replacement marker.
+    let after_marker = ["改成", "换成", "改为", "换为", "改播"]
+        .iter()
+        .find_map(|m| second.strip_prefix(m))?
+        .trim_start();
+    // Optionally followed by a playback verb.
+    let target = ["播放", "放一首", "听"]
+        .iter()
+        .find_map(|v| after_marker.strip_prefix(v))
+        .map(str::trim_start)
+        .unwrap_or(after_marker);
+    if target.is_empty() {
+        return None;
+    }
+    parse_song_target(target)
+}
+
 fn correction(raw: &str) -> bool {
     let compact: String = raw.split_whitespace().collect();
     [
@@ -117,6 +151,10 @@ fn correction(raw: &str) -> bool {
         "算了",
         "我是说",
         "改播",
+        "不要改",
+        "不用改",
+        "别改",
+        "别换",
     ]
     .iter()
     .any(|v| compact.contains(v))
@@ -382,6 +420,85 @@ mod tests {
             "打开QQ音乐，播放歌，然后下载",
         ] {
             assert!(song(s).is_none())
+        }
+    }
+    #[test]
+    fn punctuated_single_replacement_and_d0_guard() {
+        // Positive punctuated single-replacement cases
+        for (speech, expected_title, expected_artist) in [
+            ("打开 QQ 音乐播放光辉岁月，改成海阔天空", "海阔天空", None),
+            ("QQ 音乐播放光辉岁月，换成海阔天空", "海阔天空", None),
+            ("打开QQ音乐，播放光辉岁月，改为播放海阔天空", "海阔天空", None),
+            ("打开QQ音乐播放光辉岁月,换为放一首海阔天空", "海阔天空", None),
+            ("QQ音乐播放光辉岁月；改播海阔天空。", "海阔天空", None),
+            ("QQ音乐播放光辉岁月。改成听海阔天空！", "海阔天空", None),
+            ("打开QQ音乐，播放光辉岁月，改成《我的祖国》", "我的祖国", None),
+            ("打开QQ音乐，播放我的祖国，换成我的歌", "我的歌", None),
+            (
+                "打开QQ音乐，播放光辉岁月，改成BEYOND的《海阔天空》",
+                "海阔天空",
+                Some("BEYOND"),
+            ),
+            (
+                "打开QQ音乐，播放BEYOND的《光辉岁月》，换成海阔天空",
+                "海阔天空",
+                None,
+            ),
+        ] {
+            let req = parse(speech).unwrap_or_else(|| panic!("expected Some for: {speech}"));
+            assert_eq!(req.title, expected_title, "title mismatch for: {speech}");
+            assert_eq!(
+                req.artist.as_deref(),
+                expected_artist,
+                "artist mismatch for: {speech}"
+            );
+        }
+
+        // Titles with《我的祖国》and stop-words remain intact
+        assert_eq!(
+            song("打开QQ音乐，播放《我的祖国》").as_deref(),
+            Some("我的祖国")
+        );
+        assert_eq!(
+            song("打开我 q q 音乐播放我的祖国").as_deref(),
+            Some("我的祖国")
+        );
+
+        // D0 unpunctuated correction MUST still return None (draft)
+        for speech in [
+            "打开 qq 音乐播放光辉岁月改成海阔天空",
+            "打开QQ音乐播放光辉岁月改成海阔天空",
+            "QQ音乐播放光辉岁月换成海阔天空",
+            "打开QQ音乐播放光辉岁月改为播放海阔天空",
+            // Half-sentence
+            "打开QQ音乐，播放光辉岁月，改成",
+            "QQ音乐播放光辉岁月，改为播放",
+            "QQ音乐播放光辉岁月，换成 ",
+            // Multiple revisions
+            "打开QQ音乐，播放光辉岁月，改成海阔天空，再改成真的爱你",
+            "打开QQ音乐，播放光辉岁月，改成海阔天空改成真的爱你",
+            "打开QQ音乐，播放光辉岁月，改成换成海阔天空",
+            // Negations
+            "打开QQ音乐，播放光辉岁月，不要改成海阔天空",
+            "打开QQ音乐，播放光辉岁月，别换成海阔天空",
+            "打开QQ音乐，播放光辉岁月，不用改",
+            "打开QQ音乐，播放光辉岁月，算了",
+            "打开QQ音乐，播放光辉岁月，改成不要播放海阔天空",
+            "打开QQ音乐，播放光辉岁月，改成算了",
+            "打开QQ音乐，播放光辉岁月，改成不用改",
+            // Invalid chars / overly long / missing context
+            "播放光辉岁月，改成海阔天空",
+            "打开QQ音乐，播放光辉岁月，改成海阔天空; rm",
+            "打开QQ音乐，播放光辉岁月，改成海阔天空@bad",
+            "打开QQ音乐，播放光辉岁月，改成一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六",
+            // Invalid segment 1
+            "打开QQ音乐，播放，改成海阔天空",
+            "打开QQ音乐，播放光辉岁月改成真的爱你，改成海阔天空",
+        ] {
+            assert!(
+                parse(speech).is_none(),
+                "expected None (draft) for: {speech}"
+            );
         }
     }
 }

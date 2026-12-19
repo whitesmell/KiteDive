@@ -8,13 +8,21 @@
 #import <QuartzCore/QuartzCore.h>
 #import <stdatomic.h>
 #import <dlfcn.h>
+#import <unistd.h>
+
+#define OD_AX_TIMEOUT_SEC 0.4f
+#define OD_SETTLE_WAIT_MS 100
+#define OD_SETTLE_MAX_SEC 0.15
+#define OD_SETTLE_DRIFT_PX 2.0
 
 extern void od_event(int event);
 extern bool od_live(uint64_t epoch);
+static BOOL isSecureInputActive(void){return IsSecureEventInputEnabled()?YES:NO;}
 static NSWindow *composer;
 static NSPanel *caption;
+static _Atomic NSInteger composerWinNum, captionWinNum, markerWinNum;
 static void showCaption(NSString *note,BOOL working){
-    if(caption){[composer removeChildWindow:caption];[caption orderOut:nil];caption=nil;}
+    if(caption){[composer removeChildWindow:caption];[caption orderOut:nil];caption=nil;atomic_store_explicit(&captionWinNum,0,memory_order_relaxed);}
     if(!note.length||!composer.isVisible)return;
     NSTextField *label=[NSTextField wrappingLabelWithString:note];
     label.font=[NSFont systemFontOfSize:12 weight:NSFontWeightMedium];
@@ -26,7 +34,8 @@ static void showCaption(NSString *note,BOOL working){
     frame.origin.x=MAX(NSMinX(screen)+4,MIN(frame.origin.x,NSMaxX(screen)-w-4));
     caption=[[NSPanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
     caption.hidesOnDeactivate=NO;caption.opaque=NO;caption.backgroundColor=NSColor.clearColor;
-    caption.ignoresMouseEvents=YES;caption.hasShadow=YES;
+    caption.ignoresMouseEvents=YES;caption.hasShadow=YES;caption.sharingType=NSWindowSharingNone;
+    atomic_store_explicit(&captionWinNum,caption.windowNumber,memory_order_relaxed);
     NSVisualEffectView *glass=[[NSVisualEffectView alloc]initWithFrame:NSMakeRect(0,0,w,h)];
     glass.material=NSVisualEffectMaterialPopover;glass.state=NSVisualEffectStateActive;
     glass.wantsLayer=YES;glass.layer.cornerRadius=14;glass.layer.masksToBounds=YES;
@@ -67,6 +76,12 @@ static NSDictionary *readKey(NSString *base){
     CFTypeRef value=NULL;
     if(SecItemCopyMatching((__bridge CFDictionaryRef)query,&value)!=errSecSuccess)return @{@"key":@""};
     return @{@"key":[[NSString alloc]initWithData:CFBridgingRelease(value) encoding:NSUTF8StringEncoding]?:@""};
+}
+static NSDictionary *clearKey(NSString *base){
+    if(![base isKindOfClass:NSString.class]||!base.length)return @{@"cleared":@YES};
+    OSStatus s=SecItemDelete((__bridge CFDictionaryRef)keyQuery(base));
+    if(s==errSecItemNotFound)s=errSecSuccess;
+    return s==errSecSuccess?@{@"cleared":@YES}:fail(@"无法清除钥匙串密钥。");
 }
 static NSDictionary *promptKey(NSString *base){
     NSAlert *alert=[NSAlert new];
@@ -124,8 +139,11 @@ static CGRect rect(NSDictionary *d){
     NSDictionary *b=d[@"bounds"];
     return CGRectMake([b[@"X"] doubleValue],[b[@"Y"] doubleValue],[b[@"Width"] doubleValue],[b[@"Height"] doubleValue]);
 }
+static BOOL isAXElement(id obj){
+    return obj && CFGetTypeID((__bridge CFTypeRef)obj)==AXUIElementGetTypeID();
+}
 static id attr(AXUIElementRef e,CFStringRef name){
-    if(!e)return nil;
+    if(!e||CFGetTypeID(e)!=AXUIElementGetTypeID())return nil;
     CFTypeRef value=NULL;
     if(AXUIElementCopyAttributeValue(e,name,&value))return nil;
     return CFBridgingRelease(value);
@@ -135,9 +153,29 @@ static NSString *label(AXUIElementRef e){
     if(![v isKindOfClass:NSString.class]||![v length])v=attr(e,kAXDescriptionAttribute);
     return [v isKindOfClass:NSString.class]?v:@"";
 }
+static BOOL isSecureElementInfo(NSString *role,NSString *subrole,NSString *name){
+    if([role isEqual:@"AXSecureTextField"]||[subrole isEqual:@"AXSecureTextField"])return YES;
+    if(!name.length)return NO;
+    return [name rangeOfString:@"password|passwd|passcode|pin|secret|token|cvv|密码|验证码|卡号|口令" options:NSRegularExpressionSearch|NSCaseInsensitiveSearch].location!=NSNotFound;
+}
 static BOOL secure(AXUIElementRef e){
-    return [attr(e,kAXSubroleAttribute) isEqual:@"AXSecureTextField"] ||
-        [label(e) rangeOfString:@"password|密码|验证码|卡号|口令" options:NSRegularExpressionSearch|NSCaseInsensitiveSearch].location!=NSNotFound;
+    if(!e)return NO;
+    id role=attr(e,kAXRoleAttribute);
+    id subrole=attr(e,kAXSubroleAttribute);
+    return isSecureElementInfo([role isKindOfClass:NSString.class]?role:nil,
+                               [subrole isKindOfClass:NSString.class]?subrole:nil,
+                               label(e));
+}
+static BOOL isOwnProcessWindow(SCWindow *win){
+    if(!win)return NO;
+    if(win.owningApplication.processID==getpid())return YES;
+    CGWindowID wid=win.windowID;
+    NSInteger cWin=atomic_load_explicit(&composerWinNum,memory_order_relaxed);
+    NSInteger capWin=atomic_load_explicit(&captionWinNum,memory_order_relaxed);
+    NSInteger mWin=atomic_load_explicit(&markerWinNum,memory_order_relaxed);
+    return (cWin>0 && wid==(CGWindowID)cWin) ||
+           (capWin>0 && wid==(CGWindowID)capWin) ||
+           (mWin>0 && wid==(CGWindowID)mWin);
 }
 static CGRect axBounds(AXUIElementRef e){
     id pos=attr(e,kAXPositionAttribute), sz=attr(e,kAXSizeAttribute);
@@ -148,26 +186,151 @@ static CGRect axBounds(AXUIElementRef e){
     }
     return r;
 }
-static BOOL scanControls(AXUIElementRef e,NSMutableArray *out,int *remaining,int depth,CGRect area,double factor){
-    if(!e||--*remaining<0||depth>9)return YES;
+static NSString *truncateLabel(NSString *s,NSUInteger maxLen){
+    if(!s.length||s.length<=maxLen)return s?:@"";
+    NSRange r=[s rangeOfComposedCharacterSequenceAtIndex:maxLen];
+    NSUInteger cut=r.location;
+    if(cut==0&&maxLen>0)cut=maxLen;
+    return [s substringToIndex:cut];
+}
+static NSString *disambiguatedControlName(NSString *parentTitle,NSString *name){
+    NSCharacterSet *ws=NSCharacterSet.whitespaceAndNewlineCharacterSet;
+    NSString *nm=[name isKindOfClass:NSString.class]?[name stringByTrimmingCharactersInSet:ws]:@"";
+    if(!nm.length)return @"";
+    NSString *nmTrunc=truncateLabel(nm,44);
+    NSString *pt=[parentTitle isKindOfClass:NSString.class]?[parentTitle stringByTrimmingCharactersInSet:ws]:@"";
+    if(!pt.length||isSecureElementInfo(nil,nil,pt)||[pt isEqualToString:nm])return nmTrunc;
+    NSString *ptTrunc=truncateLabel(pt,24);
+    if(!ptTrunc.length||[ptTrunc isEqualToString:nmTrunc])return nmTrunc;
+    return truncateLabel([NSString stringWithFormat:@"%@ > %@",ptTrunc,nmTrunc],72);
+}
+static NSString *parentContainerTitle(AXUIElementRef e){
+    if(!e)return nil;
+    id cur=(__bridge id)e;
+    NSCharacterSet *ws=NSCharacterSet.whitespaceAndNewlineCharacterSet;
+    for(int hop=0;hop<3;hop++){
+        id parent=attr((__bridge AXUIElementRef)cur,kAXParentAttribute);
+        if(!isAXElement(parent)||parent==cur||[parent isEqual:cur])break;
+        AXUIElementRef parentRef=(__bridge AXUIElementRef)parent;
+        if(!secure(parentRef)){
+            NSString *title=[label(parentRef) stringByTrimmingCharactersInSet:ws];
+            if(title.length&&!isSecureElementInfo(nil,nil,title))return title;
+        }
+        cur=parent;
+    }
+    return nil;
+}
+static BOOL boundsSettled(CGRect before,CGRect after){
+    if(CGRectIsEmpty(before)||CGRectIsEmpty(after))return NO;
+    return fabs(before.origin.x-after.origin.x)<=OD_SETTLE_DRIFT_PX &&
+           fabs(before.origin.y-after.origin.y)<=OD_SETTLE_DRIFT_PX &&
+           fabs(before.size.width-after.size.width)<=OD_SETTLE_DRIFT_PX &&
+           fabs(before.size.height-after.size.height)<=OD_SETTLE_DRIFT_PX;
+}
+static BOOL verifyTargetSettled(AXUIElementRef targetElem,NSDictionary *target,uint64_t epoch,BOOL checkPoint,CGPoint p){
+    if(!targetElem)return NO;
+    CGRect beforeBounds=axBounds(targetElem);
+    if(CGRectIsEmpty(beforeBounds))return NO;
+    if(checkPoint&&!CGRectContainsPoint(beforeBounds,p))return NO;
+    CFAbsoluteTime t0=CFAbsoluteTimeGetCurrent();
+    usleep(OD_SETTLE_WAIT_MS*1000);
+    if(CFAbsoluteTimeGetCurrent()-t0>OD_SETTLE_MAX_SEC)return NO;
+    if(!od_live(epoch)||isSecureInputActive()||!front(target)||secure(targetElem))return NO;
+    CGRect afterBounds=axBounds(targetElem);
+    if(!boundsSettled(beforeBounds,afterBounds))return NO;
+    if(checkPoint&&!CGRectContainsPoint(afterBounds,p))return NO;
+    return YES;
+}
+static BOOL scanControls(AXUIElementRef e,NSMutableArray *out,int *remaining,int depth,CGRect area,double factor,CFAbsoluteTime deadline,BOOL *timedOut,BOOL *truncated){
+    if(!e)return YES;
+    if(*remaining<=0||depth>9){
+        if(truncated)*truncated=YES;
+        return YES;
+    }
+    --*remaining;
+    if(CFAbsoluteTimeGetCurrent()>=deadline){
+        if(timedOut)*timedOut=YES;
+        return NO;
+    }
     NSString *role=attr(e,kAXRoleAttribute);
-    if([role isEqual:@"AXSecureTextField"]||([role isEqual:@"AXTextField"]&&secure(e)))return NO;
+    if([role isEqual:@"AXSecureTextField"]||
+       (([role isEqual:@"AXTextField"]||[role isEqual:@"AXTextArea"]||[role isEqual:@"AXComboBox"])&&secure(e)))return NO;
     if(out&&[@[@"AXButton",@"AXColumn",@"AXRadioButton",@"AXCheckBox",@"AXPopUpButton"] containsObject:role?:@""]){
-        NSString *name=label(e);
+        NSString *rawName=label(e);
         CGRect b=axBounds(e);
-        if(name.length && name.length<45 && CGRectContainsRect(area,b) && !CGRectIsEmpty(b))
-            [out addObject:@{@"role":role,@"name":name,@"x":@(lround((CGRectGetMidX(b)-area.origin.x)*factor)),@"y":@(lround((CGRectGetMidY(b)-area.origin.y)*factor))}];
+        if(rawName.length && rawName.length<45 && !isSecureElementInfo(role,nil,rawName) && CGRectContainsRect(area,b) && !CGRectIsEmpty(b)){
+            NSString *name=disambiguatedControlName(parentContainerTitle(e),rawName);
+            if(name.length)
+                [out addObject:@{@"role":role,@"name":name,@"x":@(lround((CGRectGetMidX(b)-area.origin.x)*factor)),@"y":@(lround((CGRectGetMidY(b)-area.origin.y)*factor))}];
+        }
     }
     if([role isEqual:@"AXRow"]||[role isEqual:@"AXTextArea"])return YES;
     NSArray *children=attr(e,kAXChildrenAttribute);
     for(id child in children){
-        if(*remaining<=0)break;
-        if(!scanControls((__bridge AXUIElementRef)child,out,remaining,depth+1,area,factor))return NO;
+        if(*remaining<=0){
+            if(truncated)*truncated=YES;
+            break;
+        }
+        if(CFAbsoluteTimeGetCurrent()>=deadline){
+            if(timedOut)*timedOut=YES;
+            return NO;
+        }
+        if(!scanControls((__bridge AXUIElementRef)child,out,remaining,depth+1,area,factor,deadline,timedOut,truncated))return NO;
     }
     return YES;
 }
+static NSDictionary *readFinderSortEvidence(AXUIElementRef win,CFAbsoluteTime deadline){
+    if(!win)return @{@"sortColumn":@"",@"sortDirection":@""};
+    NSMutableArray *queue=[NSMutableArray arrayWithObject:(__bridge id)win];
+    NSUInteger idx=0;
+    int remaining=60;
+    while(idx<queue.count && remaining>0){
+        if(CFAbsoluteTimeGetCurrent()>=deadline)break;
+        id nodeObj=queue[idx++];
+        if(!isAXElement(nodeObj))continue;
+        remaining--;
+        AXUIElementRef node=(__bridge AXUIElementRef)nodeObj;
+        NSString *role=attr(node,kAXRoleAttribute);
+        if([role isEqual:@"AXColumn"]||[role isEqual:@"AXButton"]){
+            id sortVal=attr(node,kAXSortDirectionAttribute);
+            if([sortVal isKindOfClass:NSString.class]){
+                NSString *dir=(NSString *)sortVal;
+                if([dir isEqualToString:@"AXAscendingSortDirection"]||[dir isEqualToString:@"AXDescendingSortDirection"]){
+                    NSString *col=label(node);
+                    if(!col.length){
+                        id hdr=attr(node,kAXHeaderAttribute);
+                        if(isAXElement(hdr))col=label((__bridge AXUIElementRef)hdr);
+                    }
+                    if(col.length && !isSecureElementInfo(role,nil,col)){
+                        return @{@"sortColumn":truncateLabel(col,64),@"sortDirection":dir};
+                    }
+                }
+            }
+        }
+        if([role isEqual:@"AXRow"]||[role isEqual:@"AXTextArea"]||secure(node))continue;
+        if([role isEqual:@"AXOutline"]||[role isEqual:@"AXTable"]){
+            NSArray *cols=attr(node,kAXColumnsAttribute);
+            if([cols isKindOfClass:NSArray.class]){
+                for(id c in cols){
+                    if(queue.count>=240)break;
+                    [queue addObject:c];
+                }
+            }
+        }
+        NSArray *children=attr(node,kAXChildrenAttribute);
+        if([children isKindOfClass:NSArray.class]){
+            for(id child in children){
+                if(queue.count>=240)break;
+                [queue addObject:child];
+            }
+        }
+    }
+    return @{@"sortColumn":@"",@"sortDirection":@""};
+}
 static NSDictionary *captureRegion(NSDictionary *target,uint64_t epoch,BOOL localMusic,BOOL clockOnly){
     if(!od_live(epoch))return fail(@"已取消。");
+    if(isSecureInputActive())return fail(@"检测到系统安全输入模式，已停止采集。");
+    if([target[@"pid"] intValue]==getpid())return fail(@"不能采集应用自身窗口。");
     if(!CGPreflightScreenCaptureAccess())return fail(@"请允许屏幕录制后重新打开 KiteDive。");
     if(!front(target))return fail(@"目标窗口未在最前方，或位置已改变。请重新选择。");
     CGRect area=rect(target);
@@ -178,33 +341,59 @@ static NSDictionary *captureRegion(NSDictionary *target,uint64_t epoch,BOOL loca
     int w=MAX(1,lround(area.size.width*scale)),h=MAX(1,lround(area.size.height*scale));
     NSMutableArray *controls=[NSMutableArray array];
     BOOL blankEditor=NO;
-    if(AXIsProcessTrusted()){
+    BOOL axChecked=AXIsProcessTrusted();
+    BOOL controlsTruncated=NO;
+    NSString *editorText=@"";
+    NSString *sortColumn=@"";
+    NSString *sortDirection=@"";
+    if(axChecked){
         AXUIElementRef root=AXUIElementCreateApplication([target[@"pid"] intValue]);
         AXUIElementSetMessagingTimeout(root,0.25);
         id focus=attr(root,kAXFocusedUIElementAttribute);
+        if(focus&&secure((__bridge AXUIElementRef)focus)){
+            CFRelease(root);
+            return fail(@"检测到敏感输入区域，已停止采集。");
+        }
         if([target[@"bundle"] isEqual:@"com.apple.TextEdit"] && focus){
             AXUIElementRef text=(__bridge AXUIElementRef)focus;
-            blankEditor=[attr(text,kAXRoleAttribute) isEqual:@"AXTextArea"] && [attr(text,kAXValueAttribute) isEqual:@""];
+            if(!secure(text) && [attr(text,kAXRoleAttribute) isEqual:@"AXTextArea"]){
+                id val=attr(text,kAXValueAttribute);
+                if([val isKindOfClass:NSString.class]){
+                    NSString *str=(NSString *)val;
+                    blankEditor=(str.length==0);
+                    editorText=truncateLabel(str,2000);
+                }
+            }
         }
         id win=attr(root,kAXFocusedWindowAttribute);
         CFRelease(root);
         int max=120;
-        if((focus&&secure((__bridge AXUIElementRef)focus))||(!clockOnly&&!scanControls((__bridge AXUIElementRef)win,localMusic?nil:controls,&max,0,area,scale)))
-            return fail(@"检测到敏感输入区域，已停止采集。");
+        BOOL scanTimedOut=NO;
+        CFAbsoluteTime deadline=CFAbsoluteTimeGetCurrent()+OD_AX_TIMEOUT_SEC;
+        if(!clockOnly&&!scanControls((__bridge AXUIElementRef)win,localMusic?nil:controls,&max,0,area,scale,deadline,&scanTimedOut,&controlsTruncated))
+            return fail(scanTimedOut?@"辅助功能扫描超时，已停止采集。":@"检测到敏感输入区域，已停止采集。");
+        if(!clockOnly && [target[@"bundle"] isEqual:@"com.apple.finder"] && isAXElement(win)){
+            NSDictionary *sortEv=readFinderSortEvidence((__bridge AXUIElementRef)win,deadline);
+            sortColumn=sortEv[@"sortColumn"]?:@"";
+            sortDirection=sortEv[@"sortDirection"]?:@"";
+        }
     }
+    if(isSecureInputActive())return fail(@"检测到系统安全输入模式，已停止采集。");
     dispatch_semaphore_t done=dispatch_semaphore_create(0);
-    __block NSDictionary *answer=nil;
+    NSMutableDictionary *slot=[NSMutableDictionary dictionary];
     [SCShareableContent getShareableContentExcludingDesktopWindows:YES onScreenWindowsOnly:YES completionHandler:^(SCShareableContent *content,NSError *err){
         SCWindow *chosen=nil;
         for(SCWindow *win in content.windows){
+            if(isOwnProcessWindow(win))continue;
             if(win.windowID==[target[@"id"] unsignedIntValue] && win.owningApplication.processID==[target[@"pid"] intValue]){chosen=win;break;}
         }
-        if(!chosen||!od_live(epoch)){dispatch_semaphore_signal(done);return;}
+        if(!chosen||isOwnProcessWindow(chosen)||isSecureInputActive()||!od_live(epoch)){dispatch_semaphore_signal(done);return;}
         SCContentFilter *filter=[[SCContentFilter alloc]initWithDesktopIndependentWindow:chosen];
         SCStreamConfiguration *config=[SCStreamConfiguration new];
         config.width=w; config.height=h; config.showsCursor=NO;
         config.ignoreShadowsSingleWindow=YES;
         [SCScreenshotManager captureImageWithFilter:filter configuration:config completionHandler:^(CGImageRef img,NSError *error){
+            NSDictionary *produced=nil;
             if(img && !error && CGImageGetWidth(img)==(size_t)w && CGImageGetHeight(img)==(size_t)h){
                 if(clockOnly){
                     // A desktop-independent SCWindow may ignore sourceRect. Crop in
@@ -214,24 +403,42 @@ static NSDictionary *captureRegion(NSDictionary *target,uint64_t epoch,BOOL loca
                     if(strip){
                         NSBitmapImageRep *rep=[[NSBitmapImageRep alloc]initWithCGImage:strip];
                         CGImageRelease(strip);
-                        answer=@{@"footer":rep};
+                        produced=@{@"footer":rep};
                     }
-                    dispatch_semaphore_signal(done);
-                    return;
+                }else{
+                    NSBitmapImageRep *rep=[[NSBitmapImageRep alloc]initWithCGImage:img];
+                    NSData *jpeg=[rep representationUsingType:NSBitmapImageFileTypeJPEG properties:@{NSImageCompressionFactor:localMusic?@0.95:@0.82}];
+                    if(jpeg.length)produced=@{
+                        @"w":@(w),@"h":@(h),
+                        @"image":[jpeg base64EncodedStringWithOptions:0],
+                        @"controls":controls,
+                        @"blankEditor":@(blankEditor),
+                        @"axChecked":@(axChecked),
+                        @"controlsTruncated":@(controlsTruncated),
+                        @"editorText":editorText?:@"",
+                        @"sortColumn":sortColumn?:@"",
+                        @"sortDirection":sortDirection?:@""
+                    };
                 }
-                NSBitmapImageRep *rep=[[NSBitmapImageRep alloc]initWithCGImage:img];
-                NSData *jpeg=[rep representationUsingType:NSBitmapImageFileTypeJPEG properties:@{NSImageCompressionFactor:localMusic?@0.95:@0.82}];
-                if(jpeg.length)answer=@{@"w":@(w),@"h":@(h),@"image":[jpeg base64EncodedStringWithOptions:0],@"controls":controls,@"blankEditor":@(blankEditor)};
+            }
+            @synchronized(slot){
+                if(!slot[@"timedOut"]&&produced)slot[@"answer"]=produced;
             }
             dispatch_semaphore_signal(done);
         }];
     }];
-    if(dispatch_semaphore_wait(done,dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC)))return fail(@"获取窗口画面超时。");
+    if(dispatch_semaphore_wait(done,dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC))){
+        @synchronized(slot){slot[@"timedOut"]=@YES;}
+        return fail(@"获取窗口画面超时。");
+    }
+    NSDictionary *answer=nil;
+    @synchronized(slot){answer=slot[@"answer"];}
     if(!front(target))return fail(@"窗口状态变化，未发送截图。");
     return answer?:fail(@"无法读取所选窗口，请检查屏幕录制授权并重选。");
 }
 static void clearMark(void){
     [marker orderOut:nil]; marker=nil;markedTarget=nil;
+    atomic_store_explicit(&markerWinNum,0,memory_order_relaxed);
 }
 static CGPoint project(NSDictionary *request){
     CGRect box=rect(request[@"target"]);
@@ -249,7 +456,9 @@ static NSDictionary *mark(NSDictionary *r){
     marker=[[NSPanel alloc]initWithContentRect:frame styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
     marker.opaque=NO; marker.backgroundColor=NSColor.clearColor;marker.ignoresMouseEvents=YES;
     marker.level=NSFloatingWindowLevel+2;marker.hidesOnDeactivate=NO;
+    marker.sharingType=NSWindowSharingNone;
     marker.collectionBehavior=NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorFullScreenAuxiliary;
+    atomic_store_explicit(&markerWinNum,marker.windowNumber,memory_order_relaxed);
     NSView *v=marker.contentView;v.wantsLayer=YES;
     CAShapeLayer *circle=[CAShapeLayer layer];
     CGPathRef path=CGPathCreateWithEllipseInRect(CGRectMake(15,15,46,46),NULL);
@@ -273,6 +482,7 @@ static NSDictionary *mark(NSDictionary *r){
     return @{};
 }
 static NSDictionary *applyStep(NSDictionary *r){
+    if(isSecureInputActive())return fail(@"检测到系统安全输入模式，已拒绝操作。");
     NSDictionary *a=r[@"action"],*target=r[@"target"];
     NSInteger pid=[target[@"pid"] intValue];
     uint64_t epoch=[r[@"epoch"] unsignedLongLongValue];
@@ -283,54 +493,59 @@ static NSDictionary *applyStep(NSDictionary *r){
     AXUIElementCopyElementAtPosition(system,p.x,p.y,&hit);CFRelease(system);
     pid_t actual=0;
     if(!hit)return fail(@"未命中可访问的控件，未操作。");
-    id item=CFBridgingRelease(hit);
-    AXUIElementGetPid(hit,&actual);
-    if(actual!=pid||secure(hit))return fail(@"目标被遮挡或属于敏感区域。");
+    __attribute__((objc_precise_lifetime)) id item=CFBridgingRelease(hit);
+    if(!isAXElement(item))return fail(@"未命中可访问的控件，未操作。");
+    AXUIElementRef hitRef=(__bridge AXUIElementRef)item;
+    AXUIElementSetMessagingTimeout(hitRef,0.25);
+    AXUIElementGetPid(hitRef,&actual);
+    if(actual!=pid||secure(hitRef))return fail(@"目标被遮挡或属于敏感区域。");
     BOOL editor=[target[@"bundle"] isEqual:@"com.apple.TextEdit"];
     BOOL finder=[target[@"bundle"] isEqual:@"com.apple.finder"];
     NSString *kind=a[@"kind"];
     if([kind isEqual:@"type"]&&editor){
-        if(![attr(hit,kAXRoleAttribute) isEqual:@"AXTextArea"]||![attr(hit,kAXValueAttribute) isEqual:@""]||
-           ![attr(hit,kAXFocusedAttribute) boolValue])return fail(@"仅允许输入到有焦点的 TextEdit 空白文稿。");
+        if(![attr(hitRef,kAXRoleAttribute) isEqual:@"AXTextArea"]||![attr(hitRef,kAXValueAttribute) isEqual:@""]||
+           ![attr(hitRef,kAXFocusedAttribute) boolValue])return fail(@"仅允许输入到有焦点的 TextEdit 空白文稿。");
         NSString *text=a[@"text"];
-        if(!front(target)||!od_live(epoch))return fail(@"已取消。");
-        AXError err=AXUIElementSetAttributeValue(hit,kAXSelectedTextAttribute,(__bridge CFStringRef)text);
-        if(err||![attr(hit,kAXValueAttribute) isEqual:text])return fail(@"未能确认输入结果，请手动检查，未重试。");
+        if(!verifyTargetSettled(hitRef,target,epoch,NO,p))return fail(@"写入前目标位置发生漂移，已永久拒绝且未重试。");
+        AXError err=AXUIElementSetAttributeValue(hitRef,kAXSelectedTextAttribute,(__bridge CFStringRef)text);
+        if(err||![attr(hitRef,kAXValueAttribute) isEqual:text])return fail(@"未能确认输入结果，请手动检查，未重试。");
         return @{@"verified":@YES};
     }
     if([kind isEqual:@"click"]&&finder){
-        for(int level=0;level<4&&item;level++){
+        for(int level=0;level<4&&isAXElement(item);level++){
             AXUIElementRef control=(__bridge AXUIElementRef)item;
             NSString *role=attr(control,kAXRoleAttribute);
             NSString *title=label(control);
             id parent=attr(control,kAXParentAttribute);
-            NSString *parentRole=attr((__bridge AXUIElementRef)parent,kAXRoleAttribute);
+            NSString *parentRole=isAXElement(parent)?attr((__bridge AXUIElementRef)parent,kAXRoleAttribute):nil;
             BOOL header=[role isEqual:@"AXButton"]&&([parentRole isEqual:@"AXGroup"]||[parentRole isEqual:@"AXColumn"]||[parentRole isEqual:@"AXTable"]||[parentRole isEqual:@"AXOutline"])&&
              [title rangeOfString:@"^(名称|名字|修改日期|大小|种类|Name|Date Modified|Size|Kind)(，.*|,.*)?$" options:NSRegularExpressionSearch|NSCaseInsensitiveSearch].location!=NSNotFound;
             BOOL view=([role isEqual:@"AXRadioButton"]||[role isEqual:@"AXButton"])&&[title rangeOfString:@"^(列表|图标|分栏|画廊|as list|as icons|as columns|as gallery|list view|icon view|column view|gallery view)(视图|显示)?$" options:NSRegularExpressionSearch|NSCaseInsensitiveSearch].location!=NSNotFound;
             if((header||view)&&CGRectContainsPoint(axBounds(control),p)&&[attr(control,kAXEnabledAttribute) boolValue]){
-                if(!front(target)||!od_live(epoch))return fail(@"窗口已变化。");
+                if(!verifyTargetSettled(control,target,epoch,YES,p))return fail(@"写入前目标位置发生漂移，已永久拒绝且未重试。");
                 AXError err=AXUIElementPerformAction(control,kAXPressAction);
                 return err?fail(@"控件未确认操作，已暂停。"):@{};
             }
-            item=parent;
+            item=isAXElement(parent)?parent:nil;
         }
     }
     if([kind isEqual:@"scroll"]&&(finder||editor)){
-        for(int level=0;level<10&&item;level++){
+        for(int level=0;level<10&&isAXElement(item);level++){
             AXUIElementRef node=(__bridge AXUIElementRef)item;
             if([attr(node,kAXRoleAttribute) isEqual:@"AXScrollArea"]){
                 id bar=attr(node,kAXVerticalScrollBarAttribute);
-                if(!bar)break;
+                if(!isAXElement(bar))break;
                 AXUIElementRef sb=(__bridge AXUIElementRef)bar;
+                if(secure(sb))break;
                 NSNumber *v=attr(sb,kAXValueAttribute);
                 if(![v isKindOfClass:NSNumber.class])break;
                 double dest=fmax(0,fmin(1,v.doubleValue-[a[@"lines"] intValue]*0.04));
-                if(!front(target)||!od_live(epoch))return fail(@"窗口已变化。");
+                if(!verifyTargetSettled(sb,target,epoch,NO,p))return fail(@"写入前目标位置发生漂移，已永久拒绝且未重试。");
                 AXError err=AXUIElementSetAttributeValue(sb,kAXValueAttribute,(__bridge CFTypeRef)@(dest));
                 return err?fail(@"无法滚动此区域。"):@{};
             }
-            item=attr(node,kAXParentAttribute);
+            id parent=attr(node,kAXParentAttribute);
+            item=isAXElement(parent)?parent:nil;
         }
     }
     return fail(@"目标不在可执行控件范围内，未发送输入。");
@@ -344,6 +559,7 @@ static NSMutableData *pcm;
 static NSString *transcript=@"", *voiceError=@"";
 static int recordingId;
 static double level,began,lastSound,noise;
+static double lastSnapshotAt=0;
 static BOOL buffered,listening,finishing;
 static void *gate;
 static int clipStart,clipEnd;
@@ -377,7 +593,7 @@ static void endAudio(void){
 }
 static void cancelAudio(void){
     recordingId++;endAudio();[speechTask cancel];speechTask=nil;
-    clipStart=clipEnd=0;
+    clipStart=clipEnd=0;lastSnapshotAt=0;
     finishing=NO;pcm=nil;transcript=@"";voiceError=@"";
 }
 static void finishAudio(void){
@@ -498,6 +714,40 @@ static NSDictionary *chooseSpeech(void){
     lastSound=1;
     return @{};
 }
+static double recentPcmEnergy(NSData *data){
+    if(!data||data.length<=44)return 0.0;
+    NSUInteger totalSamples=(data.length-44)/sizeof(int16_t);
+    if(!totalSamples)return 0.0;
+    const NSUInteger windowSamples=2560; // 160ms @ 16kHz
+    NSUInteger count=MIN(totalSamples,windowSamples);
+    NSUInteger startSample=totalSamples-count;
+    const int16_t *samples=(const int16_t *)((const uint8_t *)data.bytes+44);
+    double sumSq=0.0;
+    for(NSUInteger i=0;i<count;i++){
+        double v=samples[startSample+i]/32768.0;
+        sumSq+=v*v;
+    }
+    return sqrt(sumSq/(double)count);
+}
+static NSDictionary *speechSnapshot(void){
+    double energy=recentPcmEnergy(pcm);
+    BOOL resumed=energy>0.018;
+    if(!listening||!buffered||!pcm||pcm.length<=44){
+        return @{@"active":@(listening),@"recentEnergy":@(energy),@"speechResumed":@(resumed),@"sampleCount":@(0)};
+    }
+    double now=CACurrentMediaTime();
+    if(lastSnapshotAt>0&&(now-lastSnapshotAt)<0.25){
+        return @{@"throttled":@YES,@"recentEnergy":@(energy),@"speechResumed":@(resumed)};
+    }
+    lastSnapshotAt=now;
+    NSMutableData *copy=[pcm mutableCopy];
+    uint32_t n=(uint32_t)(copy.length-44);
+    uint32_t header[]={0x46464952,n+36,0x45564157,0x20746d66,16,65537,16000,32000,1048578,0x61746164,n};
+    memcpy(copy.mutableBytes,header,44);
+    NSString *wav=[copy base64EncodedStringWithOptions:0];
+    NSUInteger sampleCount=n/sizeof(int16_t);
+    return @{@"wav":wav?:@"",@"recentEnergy":@(energy),@"speechResumed":@(resumed),@"sampleCount":@(sampleCount)};
+}
 static NSDictionary *audioStatus(void){
     if(voiceError.length)return fail(voiceError);
     if(!listening&&!finishing&&pcm.length>44){
@@ -520,8 +770,10 @@ static BOOL registerKey(BOOL alt){
     if(!result)[NSUserDefaults.standardUserDefaults setBool:alt forKey:@"useOption"];
     return result==noErr;
 }
+static _Atomic double lastKeyInput;
 #include "Music.inc"
 #include "Browser.inc"
+static _Atomic double lastDesktopInput;
 static void watchEvent(NSEvent *event,BOOL local){
     if(event.CGEvent && CGEventGetIntegerValueField(event.CGEvent,kCGEventSourceUserData)==odInputTag)return;
     if(event.type==NSEventTypeKeyDown&&event.keyCode==kVK_Escape&&!event.isARepeat){
@@ -531,6 +783,9 @@ static void watchEvent(NSEvent *event,BOOL local){
     if(!local){
         // Activation can generate a stationary mouse event with no physical movement.
         if(event.type==NSEventTypeMouseMoved&&event.deltaX==0&&event.deltaY==0)return;
+        double now=NSProcessInfo.processInfo.systemUptime;
+        atomic_store_explicit(&lastDesktopInput,now,memory_order_relaxed);
+        if(event.type==NSEventTypeKeyDown)atomic_store_explicit(&lastKeyInput,now,memory_order_relaxed);
         if(event.type!=NSEventTypeMouseMoved)clearMark();
         if(event.type==NSEventTypeMouseMoved){
             extern void od_motion(double,double);
@@ -557,6 +812,9 @@ static ODMenu *delegate;
 void od_init(void *window){
     composer=(__bridge NSWindow *)window;
     composer.level=NSFloatingWindowLevel;
+    // Keep composer visible to user screenshots; KiteDive's own captureRegion()
+    // strictly excludes own-PID windows via isOwnProcessWindow() and single-window SCContentFilter.
+    atomic_store_explicit(&composerWinNum,composer.windowNumber,memory_order_relaxed);
     composer.collectionBehavior=NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorFullScreenAuxiliary;
     composer.contentView.wantsLayer=YES;
     composer.contentView.layer.cornerRadius=21;
@@ -639,18 +897,183 @@ static NSDictionary *launchStatus(NSString *bid){
     }
     return @{@"front":@(active),@"visible":@(visible)};
 }
+// Resolve a standard unmodified Command shortcut in the target's own menus.
+static id menuCommand(AXUIElementRef node,NSString *key,int depth){
+    if(!node||depth>3)return nil;
+    NSString *cmd=attr(node,kAXMenuItemCmdCharAttribute);
+    if([cmd.uppercaseString isEqual:key]&&[attr(node,kAXEnabledAttribute) boolValue]&&
+       [attr(node,kAXMenuItemCmdModifiersAttribute) integerValue]==0)return (__bridge id)node;
+    for(id child in attr(node,kAXChildrenAttribute)){
+        id found=menuCommand((__bridge AXUIElementRef)child,key,depth+1);
+        if(found)return found;
+    }
+    return nil;
+}
+
+// Locate an enabled "New Document" / "新建文稿" button inside a TextEdit cold-start open panel.
+static id openPanelNewButton(AXUIElementRef node,int depth,int *budget,CFAbsoluteTime deadline){
+    if(!node||depth>8||--*budget<0||CFAbsoluteTimeGetCurrent()>=deadline)return nil;
+    NSString *role=attr(node,kAXRoleAttribute);
+    if([role isEqual:@"AXButton"]&&[attr(node,kAXEnabledAttribute) boolValue]){
+        NSString *title=label(node);
+        if([title isEqual:@"New Document"]||[title isEqual:@"新建文稿"])return (__bridge id)node;
+    }
+    for(id child in attr(node,kAXChildrenAttribute)){
+        if(CFAbsoluteTimeGetCurrent()>=deadline)return nil;
+        id found=openPanelNewButton((__bridge AXUIElementRef)child,depth+1,budget,deadline);
+        if(found)return found;
+    }
+    return nil;
+}
+
+static id findOpenPanelNewButton(NSArray *windows){
+    CFAbsoluteTime deadline=CFAbsoluteTimeGetCurrent()+OD_AX_TIMEOUT_SEC;
+    for(id win in windows){
+        if(CFAbsoluteTimeGetCurrent()>=deadline)break;
+        AXUIElementRef w=(__bridge AXUIElementRef)win;
+        NSString *sub=attr(w,kAXSubroleAttribute);
+        BOOL modal=[attr(w,kAXModalAttribute) boolValue]||
+            [sub isEqual:@"AXDialog"]||[sub isEqual:@"AXSystemDialog"]||
+            [attr(w,kAXRoleAttribute) isEqual:@"AXSheet"];
+        if(!modal)continue;
+        int budget=160;
+        id btn=openPanelNewButton(w,0,&budget,deadline);
+        if(btn)return btn;
+    }
+    return nil;
+}
+
+static NSDictionary *draftAction(NSDictionary *r){
+    static NSArray *prior;
+    static uint64_t bound;
+    static pid_t pid;
+    if(isSecureInputActive())return fail(@"检测到系统安全输入模式，已拒绝操作。");
+    NSRunningApplication *app=NSWorkspace.sharedWorkspace.frontmostApplication;
+    uint64_t epoch=[r[@"epoch"] unsignedLongLongValue];
+    if(!globalListener||!AXIsProcessTrusted()||![app.bundleIdentifier isEqual:@"com.apple.TextEdit"]||
+       ![app.bundleURL.path hasPrefix:@"/System/Applications/"]||!od_live(epoch))
+        return fail(@"文本编辑不在前台或控制已中止。");
+    AXUIElementRef root=AXUIElementCreateApplication(app.processIdentifier);
+    AXUIElementSetMessagingTimeout(root,OD_AX_TIMEOUT_SEC);
+    __attribute__((objc_precise_lifetime)) id owner=CFBridgingRelease(root);
+    if([r[@"op"] isEqual:@"newDraft"]){
+        NSArray *windows=attr(root,kAXWindowsAttribute);
+        if(!app.active||!od_live(epoch)||bound==epoch)
+            return fail(@"无法确认新建文稿命令。");
+        if(!windows)return @{@"pending":@YES};
+        // Cold-start TextEdit often presents a modal Open Panel where Cmd+N is disabled.
+        // Prefer its explicit "New Document" / "新建文稿" button if present, strictly one-shot.
+        id panelBtn=findOpenPanelNewButton(windows);
+        id item=panelBtn?:menuCommand((__bridge AXUIElementRef)attr(root,kAXMenuBarAttribute),@"N",0);
+        // App activation can precede the open panel and menu initialization.
+        // This is the only retryable result, strictly before dispatch.
+        if(!item)return @{@"pending":@YES};
+        prior=[windows copy];pid=app.processIdentifier;bound=epoch;
+        if(AXUIElementPerformAction((__bridge AXUIElementRef)item,kAXPressAction))
+            return fail(@"无法新建文稿。");
+        return @{@"via":panelBtn?@"openPanel":@"menu"};
+    }
+    if(bound!=epoch||!prior||pid!=app.processIdentifier)return fail(@"文稿会话已变化。");
+    id window=attr(root,kAXFocusedWindowAttribute);
+    id focus=attr(root,kAXFocusedUIElementAttribute);
+    AXUIElementRef field=(__bridge AXUIElementRef)focus;
+    if(!window||[prior containsObject:window]||![attr(field,kAXRoleAttribute) isEqual:@"AXTextArea"])
+        return @{@"pending":@YES};
+    prior=nil; // Consume before mutation, including ambiguous write failures.
+    AXUIElementRef win=(__bridge AXUIElementRef)window;
+    if(![attr(win,kAXSubroleAttribute) isEqual:@"AXStandardWindow"]||attr(win,kAXDocumentAttribute)||
+       ![attr(field,kAXWindowAttribute) isEqual:window]||secure(field)||![attr(field,kAXValueAttribute) isEqual:@""]||
+       ![attr(field,kAXFocusedAttribute) boolValue]||!app.active||!od_live(epoch))
+        return fail(@"无法确认新建的空白文稿，未写入。");
+    NSString *text=r[@"text"];
+    if(AXUIElementSetAttributeValue(field,kAXSelectedTextAttribute,(__bridge CFStringRef)text)||
+       ![attr(field,kAXValueAttribute) isEqual:text])return fail(@"未能回读核对文稿，未重试。");
+    NSString *docTitle=label(win);
+    return @{@"verified":@YES,@"docTitle":docTitle?:@""};
+}
+
+static NSDictionary *releaseKeys(NSArray *keys){
+    if(!AXIsProcessTrusted()||![keys isKindOfClass:NSArray.class]||!keys.count)
+        return @{@"released":@(0)};
+    NSUInteger count=0;
+    for(id item in keys){
+        if(![item isKindOfClass:NSString.class])continue;
+        NSString *name=(NSString *)item;
+        CGKeyCode keyCode=0;
+        BOOL isKey=NO;
+        if([name isEqualToString:@"command"]){keyCode=(CGKeyCode)kVK_Command;isKey=YES;}
+        else if([name isEqualToString:@"shift"]){keyCode=(CGKeyCode)kVK_Shift;isKey=YES;}
+        else if([name isEqualToString:@"option"]){keyCode=(CGKeyCode)kVK_Option;isKey=YES;}
+        else if([name isEqualToString:@"control"]){keyCode=(CGKeyCode)kVK_Control;isKey=YES;}
+        if(isKey){
+            CGEventRef ev=CGEventCreateKeyboardEvent(NULL,keyCode,false);
+            if(ev){
+                CGEventSetIntegerValueField(ev,kCGEventSourceUserData,odInputTag);
+                CGEventPost(kCGHIDEventTap,ev);
+                CFRelease(ev);
+                count++;
+            }
+            continue;
+        }
+        BOOL left=[name isEqualToString:@"mouse_left"];
+        BOOL right=!left&&[name isEqualToString:@"mouse_right"];
+        if(left||right){
+            CGPoint loc=CGPointZero;
+            CGEventRef probe=CGEventCreate(NULL);
+            if(probe){
+                loc=CGEventGetLocation(probe);
+                CFRelease(probe);
+            }
+            CGEventRef ev=CGEventCreateMouseEvent(
+                NULL,
+                left?kCGEventLeftMouseUp:kCGEventRightMouseUp,
+                loc,
+                left?kCGMouseButtonLeft:kCGMouseButtonRight
+            );
+            if(ev){
+                CGEventSetIntegerValueField(ev,kCGEventSourceUserData,odInputTag);
+                CGEventPost(kCGHIDEventTap,ev);
+                CFRelease(ev);
+                count++;
+            }
+        }
+    }
+    return @{@"released":@(count)};
+}
+
 static NSDictionary *bridge(NSDictionary *r){
     NSString *op=r[@"op"];
+    if([op isEqual:@"releaseKeys"])return releaseKeys(r[@"keys"]);
     if([op isEqual:@"webRead"])return webRead(r);
     if([op isEqual:@"musicLocate"]||[op isEqual:@"musicClock"])return musicFrame(r);
     if([op isEqual:@"recognizeFrame"])return [r[@"clock"] boolValue]?musicClock(r):musicLocate(r);
     if([op isEqual:@"capture"])return captureRegion(r[@"target"],[r[@"epoch"] unsignedLongLongValue],NO,NO);
     if([op isEqual:@"key"])return readKey(r[@"base"]);
+    if([op isEqual:@"clearKey"])return clearKey(r[@"base"]);
     if([op isEqual:@"find"])return findWindow(r[@"token"])?:fail(@"找不到此窗口，请重新选择。");
     return mainCall(^NSDictionary *{
         if([op isEqual:@"clear"] && r[@"epoch"] && markedEpoch!=[r[@"epoch"] unsignedLongLongValue])return @{};
         if(![op isEqual:@"clear"] && r[@"epoch"] && !od_live([r[@"epoch"] unsignedLongLongValue]))return fail(@"已取消。");
         if(parkedEpoch&&!od_live(parkedEpoch))restoreMusicBar(parkedEpoch);
+        if([op isEqual:@"newDraft"]||[op isEqual:@"fillDraft"])return draftAction(r);
+        if([op isEqual:@"desktopIdle"])
+            return @{@"idle":webFlag(NSProcessInfo.processInfo.systemUptime-atomic_load_explicit(&lastDesktopInput,memory_order_relaxed)>=0.85)};
+        if([op isEqual:@"resumePage"]){
+            if(isSecureInputActive())return fail(@"检测到系统安全输入模式，已停止读取。");
+            NSRunningApplication *browser=[NSRunningApplication runningApplicationsWithBundleIdentifier:r[@"browser"]].firstObject;
+            uint64_t epoch=[r[@"epoch"] unsignedLongLongValue];
+            id doc=webDocument(browser);
+            if(browser&&!webEditing(browser)&&(!doc||!webAddress((__bridge AXUIElementRef)doc).length))
+                return @{@"transient":@YES,@"reason":@"focus_drift"};
+            if(browser&&webEditing(browser))
+                return @{@"same":@NO,@"reason":@"editing"};
+            NSString *actual=doc?webAddress((__bridge AXUIElementRef)doc):@"";
+            if(!doc||![actual isEqual:r[@"expected"]])
+                return @{@"same":@NO,@"reason":doc?@"url_changed":@"focus_drift"};
+            if(!webBindResumed(epoch,doc,[r[@"processRestart"] boolValue],[r[@"pendingNavigation"] boolValue]))
+                return @{@"same":@NO,@"reason":@"focus_drift"};
+            return @{@"same":@YES};
+        }
         if([op isEqual:@"webOpen"]){
             setupMonitor();
             if(!AXIsProcessTrusted()||!globalListener)return fail(@"请允许 KiteDive 使用设备控制和数据访问。");
@@ -667,7 +1090,11 @@ static NSDictionary *bridge(NSDictionary *r){
         if([op isEqual:@"launched"])return launchStatus(r[@"bundle"]);
         if([op isEqual:@"info"]){
             setupMonitor();
-            return @{@"screen":@(CGPreflightScreenCaptureAccess()),@"ax":@(AXIsProcessTrusted()&&globalListener!=nil),@"mic":@([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]==AVAuthorizationStatusAuthorized),@"shortcut":shortcut?([NSUserDefaults.standardUserDefaults boolForKey:@"useOption"]?@"⌃⌥Space":@"⌃⇧Space"):@"未注册"};
+            return @{@"screen":@(CGPreflightScreenCaptureAccess()),@"ax":@(AXIsProcessTrusted()&&globalListener!=nil),@"mic":@([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]==AVAuthorizationStatusAuthorized),@"shortcut":shortcut?([NSUserDefaults.standardUserDefaults boolForKey:@"useOption"]?@"⌃⌥Space":@"⌃⇧Space"):@"未注册",@"secureInput":@(isSecureInputActive()),@"hideFromCapture":@(composer && composer.sharingType==NSWindowSharingNone)};
+        }
+        if([op isEqual:@"privacyCapture"]){
+            if(composer)composer.sharingType=[r[@"hide"] boolValue]?NSWindowSharingNone:NSWindowSharingReadOnly;
+            return @{@"hidden":@(composer && composer.sharingType==NSWindowSharingNone)};
         }
         if([op isEqual:@"list"])return @{@"windows":windows()};
         if([op isEqual:@"raise"]){
@@ -676,6 +1103,7 @@ static NSDictionary *bridge(NSDictionary *r){
             if(![findWindow(d[@"token"])[@"bounds"] isEqual:d[@"bounds"]])return fail(@"窗口已变化，请重选。");
             if(AXIsProcessTrusted()){
                 AXUIElementRef root=AXUIElementCreateApplication(app.processIdentifier);
+                AXUIElementSetMessagingTimeout(root,OD_AX_TIMEOUT_SEC);
                 NSArray *wins=attr(root,kAXWindowsAttribute);
                 for(id obj in wins){
                     AXUIElementRef win=(__bridge AXUIElementRef)obj;
@@ -722,6 +1150,7 @@ static NSDictionary *bridge(NSDictionary *r){
         if([op isEqual:@"record"])return recordAudio([r[@"buffered"] boolValue]);
         if([op isEqual:@"chooseSpeech"])return chooseSpeech();
         if([op isEqual:@"speech"])return audioStatus();
+        if([op isEqual:@"speechSnapshot"])return speechSnapshot();
         if([op isEqual:@"finish"]){finishAudio();return @{};}
         if([op isEqual:@"cancel"]){cancelAudio();clearMark();return @{};}
         return fail(@"未知系统操作。");
