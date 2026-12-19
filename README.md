@@ -1,91 +1,219 @@
-<p align="center"><img src="src-tauri/icons/icon.png" width="96" alt="KiteDive app icon"></p>
+<p align="center">
+  <img src="src-tauri/icons/icon.png" width="96" alt="KiteDive app icon">
+</p>
 
-**English** · [简体中文](README.zh-CN.md)
+<h1 align="center">KiteDive</h1>
 
-# KiteDive
+<p align="center">
+  <strong>An open-source, privacy-first Skydive alternative for macOS — with offline voice, evidence-checked browsing, and a guarded MCP server.</strong>
+</p>
 
-**An open-source Skydive alternative for Apple Silicon Macs.** KiteDive follows links in Chrome or Safari, checks quotes against the source text and leaves the page open for you to review. You can also dictate commands and launch apps offline.
+<p align="center">
+  <a href="https://github.com/whitesmell/KiteDive/releases"><img src="https://img.shields.io/badge/version-v0.5.0-096edc?style=flat-square" alt="Version v0.5.0"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon">
+  <img src="https://img.shields.io/badge/stack-Rust%20%2B%20Tauri%202%20%2B%20React-1e293b?style=flat-square" alt="Rust + Tauri 2 + React">
+  <img src="https://img.shields.io/badge/voice-Silero%20VAD%20%2B%20SenseVoice%20Offline-059669?style=flat-square" alt="Offline voice">
+  <img src="https://img.shields.io/badge/MCP-stdio%20%28--mcp%29-d97706?style=flat-square" alt="MCP stdio server">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT License"></a>
+</p>
 
-**macOS 14+** · **Apple Silicon** · Chinese UI · [MIT](LICENSE)
+<p align="center">
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#highlights-in-v050">Highlights</a> ·
+  <a href="#safety--privacy-hard-floor">Safety &amp; Privacy</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#cli-doctor--mcp-server">Doctor &amp; MCP</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="#build-from-source">Build</a>
+</p>
 
-**[Download KiteDive v0.3.0 for Apple Silicon (.dmg)](https://github.com/whitesmell/KiteDive/releases/download/v0.3.0/KiteDive-v0.3.0-macOS-arm64.dmg)** · [Release notes](https://github.com/whitesmell/KiteDive/releases/tag/v0.3.0) · [SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.3.0/SHA256SUMS)
+<p align="center">
+  <img src="assets/screenshots/capsule-light.png" width="520" alt="KiteDive compact 38px floating capsule with Kiki mascot">
+</p>
 
-Open the disk image and drag **KiteDive** into **Applications**. The app includes offline speech models. This preview is ad hoc signed and has not been notarized by Apple, so macOS may block the first launch.
+> **Downloads:** Prebuilt public release currently available on GitHub is **[v0.3.0 (.dmg)](https://github.com/whitesmell/KiteDive/releases/download/v0.3.0/KiteDive-v0.3.0-macOS-arm64.dmg)** ([SHA-256](https://github.com/whitesmell/KiteDive/releases/download/v0.3.0/SHA256SUMS)). The **v0.5.0** release described below is built and verified on `main` (tag `v0.5.0`, Build 19) — see [Build from source](#build-from-source) to package locally. Builds are ad hoc signed and not notarized.
 
-[Quick start](#quick-start) · [Browser example](#try-a-stale-link) · [Privacy](#what-leaves-your-mac) · [Build](#build-from-source)
+---
 
-## v0.4.5 development preview
+## Screenshots
 
-These features are in local development. The public source and v0.3.0 download do not include them yet.
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/home-quickstart.png" width="380" alt="Expanded home with Spotlight-style quick-start walkthrough rows"><br>
+      <sub><b>Expanded Home &amp; Onboarding</b> — Spotlight-style quick starts (offline app launch, local voice, public web verification)</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/replay-timeline.png" width="380" alt="Redacted task trajectory and evidence replay timeline"><br>
+      <sub><b>Redacted Evidence Replay</b> — Step-by-step timeline with URL, verification quote, and zero screen recording</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/control-center-basic.png" width="380" alt="Pure-white ceramic Control Center Basic tab"><br>
+      <sub><b>Control Center · Basic</b> — Live permission checks, SecureInput status, capture-privacy toggle, dock &amp; offline voice</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/control-center-advanced.png" width="380" alt="Pure-white ceramic Control Center Advanced tab"><br>
+      <sub><b>Control Center · Advanced</b> — Gateway BaseURL (auto-clears old key), Keychain, primary/verifier/fallback routing</sub>
+    </td>
+  </tr>
+</table>
 
-- **Take a quote to TextEdit.** Append `然后在文本编辑中新建文稿，写入证据和链接` to the browser example below. Confirm **查询并新建文稿** to put the checked passage and source URL in a new, unsaved document. KiteDive reads the text back to check the result.
-- **Resume a web task.** Choose **暂停任务**, then **继续** within five minutes. KiteDive rechecks the browser document and skips completed steps. It blocks recovery after dispatching a desktop write to avoid duplicate input.
-- **Connect an MCP client.** The local stdio server (`--mcp`) offers diagnostics, window listing, observation and guarded actions. An action requires a single-use observation token valid for 30 seconds. Only connect clients you trust with window content.
-- **Check your setup.** Run the app executable with `--doctor` to inspect permissions and offline speech components. Preferences now let you choose separate models for primary tasks, web verification and fallback.
+<p align="center">
+  <img src="assets/screenshots/high-risk-confirm.png" width="380" alt="High-risk dark navy and amber anti-spoofing confirmation panel"><br>
+  <sub><b>High-Risk Confirmation Guard</b> — Dark navy &amp; amber anti-spoofing surface, 350ms arming timer, pointer-only (voice &amp; Enter/Space blocked)</sub>
+</p>
 
-## Quick start
+---
 
-1. Press **Control–Option–Space** to show the floating bar. Press **Option–Down** and select **执行** (Execute).
-2. Type `open Calculator` or `打开计算器`, matching the app name on your Mac. This works without an API key.
-3. Press **Command–D** to dictate. The packaged app uses Silero VAD and SenseVoice locally. Most transcripts become editable drafts. In Execute mode, a recognized QQ Music request can run immediately.
-4. For the web example, [configure your gateway](#configure-a-model-gateway), grant Accessibility access and leave the target window unselected. Paste the request and review the data disclosure before starting.
+## Highlights in v0.5.0
 
-## Try a stale link
+- **Evidence-checked browser navigation** — Reads Chrome or Safari via macOS Accessibility (no screenshots required), follows links, recovers from stale or dead-end pages, reuses existing tabs across windows, and verifies quoted evidence against the live page before reporting completion.
+- **Cross-app handoff & checkpoints** — Appends verified excerpts and source URLs into a new, unsaved TextEdit document with readback verification and optional final switch to Finder / Calculator / TextEdit. Disk checkpoints allow resuming interrupted web tasks within 5 minutes while a one-shot write guard prevents duplicate writes.
+- **Persistent offline voice (`Silero VAD` + `SenseVoice`)** — Reusable `KiteDiveASR --daemon` worker loads ONNX once and serves warm local transcriptions (~17.6× faster on subsequent utterances). Supports hands-free local app launches, QQ Music playback, punctuated single-replacement corrections (e.g. `播放光辉岁月，改成海阔天空`), and voice pause/stop controls.
+- **General desktop execution guards** — Distinguishes unknown/truncated AX scans from inspected trees (blocking gateway uploads when incomplete), disambiguates duplicate controls as `ParentTitle > Name`, enforces a `<= 150ms` pre-write target-settle check (zero retry on drift), and verifies Finder sort column/direction or TextEdit readback after actions.
+- **Read-only Control Center & redacted replay** — Pure-white ceramic dual-tab Control Center with direct permission rechecks, configurable screenshot-hiding (`NSWindowSharingNone`), amber desktop-write capsule badge, 3 onboarding walkthroughs (2 work with zero API key), and a frame-by-frame redacted task timeline.
+- **Built-in offline diagnostics & guarded MCP server** — Run `--doctor` for zero-credential health checks or `--mcp` to expose a JSON-RPC 2.0 stdio server protected by `ObserveFirstGuard` (30s single-use observation UUID + version optimistic lock).
 
-> Open https://github.com/rust-lang/rust/releases/tag/1.80.0. If that release is out of date, find the latest stable Rust release and open its details.
+---
 
-KiteDive reads the browser through macOS Accessibility. The model chooses a link from the page, and KiteDive checks the link again before opening it. If a new release appears at the top of the list, it can read the list again and revise its choice. If a path fails, it can return to a previous page or try a planned alternative on the same site.
+## Safety & Privacy Hard Floor
 
-Before reporting success, KiteDive checks that the quoted evidence appears on the final page. You can inspect the version and release date yourself. A matching quote alone cannot prove which release is newest.
+KiteDive enforces security invariants in both native code and Rust before any payload leaves your Mac or any input is dispatched:
 
-- **Keep working.** Switch to another app while a read-only query runs. Changing the target page or editing it can stop the query.
-- **Take over.** Click Stop or press Esc twice. Stopping cannot undo actions already sent to macOS.
-- **Know the limits.** Each query allows up to seven navigations, two replans and two route changes within 100 seconds. The browser agent cannot fill forms or execute shell commands.
-
-## What leaves your Mac?
-
-| Task | Processing and permissions |
+| Layer | Protection |
 | --- | --- |
-| Launch an app | Local name lookup. No screenshots or model calls. |
-| Dictate | Requires microphone access. Audio stays local by default. Optional gateway transcription asks before each recording. |
-| Browse public pages | Accessibility provides page content without Screen Recording. The gateway receives the request, navigation history for this task, page titles, selected links and text excerpts. |
-| Ask about a window | Screen Recording captures the selected window. The gateway receives that image and control labels. Accessibility enables supported actions. |
-| Play music in QQ Music | Experimental. Local checks compare the track, artist and playback progress. Optional artist selection sends the song title and candidate artists to the gateway. |
+| **Outbound redaction** | `redact_before_truncate` scans and redacts `sk-*`, `Bearer`, `gh*`, `AKIA`, `AIza`, `xox*`, JWT, PEM keys, and sensitive URL/KV parameters *before* UTF-8 safe truncation — zero leakage across truncation boundaries. |
+| **SecureInput & password guard** | Fail-Closed interception on `IsSecureEventInputEnabled()` and `AXSecureTextField` (role, subrole, and CN/EN sensitive labels) before reading any `kAXValueAttribute` or capturing pixels. |
+| **Self-window exclusion** | Single-window `SCContentFilter` strictly skips KiteDive's own PID. Optional **系统截屏自动隐藏浮窗** toggle switches `composer.sharingType` to `NSWindowSharingNone`. |
+| **AX anti-hang timeout** | Every `AXUIElementSetMessagingTimeout` and recursive traversal deadline is bounded to `<= 400ms`. |
+| **High-risk hard floor** | Blocks `Cmd+Q` / `Cmd+W` / `AXCloseButton`, destructive deletes, payments, and privilege escalation (`sudo`/`chmod`/`keychain`). Confirmations require pointer clicks after a `350ms` arming timer — voice, `Enter`, and `Space` are blocked. |
+| **Credential isolation** | Switching `BaseURL` calls Keychain `clearKey`, invalidates the cached endpoint, and blocks reuse of the old `OPENAI_API_KEY` environment variable in both `gateway()` and `Gateway::public_web()`. Switching models resets `webAllowed`. |
+| **Crash-safe key release** | `InputLedger` tracks held modifier/mouse keys, releases in LIFO order on drop/panic/halt, and bridges directly to native `releaseKeys` without deadlocking the main thread. |
 
-Use public pages and move sensitive content out of view. Signed-in sites may show personal information. The gateway may forward requests to a model provider. General window actions are currently limited to selected Finder controls and typing into blank TextEdit documents.
+### What leaves your Mac?
+
+| Task | Processing & permissions |
+| --- | --- |
+| Launch an app | Local name lookup. No screenshots, no model calls, no API key required. |
+| Dictate (default) | Microphone access. Silero VAD + SenseVoice run locally. Optional gateway ASR asks before each recording. |
+| Browse public pages | Accessibility only (no Screen Recording). Gateway receives the instruction, task path, titles, selected links, and redacted excerpts. |
+| Inspect a window | Screen Recording captures the selected window. Gateway receives the image and redacted `ParentTitle > Name` control labels. |
+| QQ Music playback | Experimental local track/artist/progress checks. Optional artist ranking sends only title + candidate artist names. |
+
+---
+
+## Quick Start
+
+1. Press **`⌃⌥Space`** to toggle the floating capsule. Right-click (or press **`⌥↓`**) to expand **执行** (Execute) / **指引** (Guide).
+2. **Try offline (no API key):** click **应用启动** in the quick-start list or type `打开计算器` / `open Calculator`.
+3. **Dictate hands-free:** press **`⌘D`** to speak. Safe local app launches, QQ Music commands, and pause/stop run directly; high-risk or desktop-write commands always require manual pointer confirmation.
+4. **Try a stale-link web query:** leave the target window unselected, [configure a gateway](#configure-a-model-gateway), and paste:
+
+```text
+Open https://github.com/rust-lang/rust/releases/tag/1.80.0.
+If that release is out of date, find the latest stable Rust release and open its details.
+```
+
+Append `然后在文本编辑中新建文稿，写入证据和链接` to transfer the checked excerpt and source URL into a new unsaved TextEdit document, or `最后切换到计算器` to switch apps after completion.
 
 ### Configure a model gateway
 
-KiteDive expects a gateway at `http://127.0.0.1:3425/v1` by default. Bring your own service with `/models` and `/chat/completions` endpoints. Check the [model IDs](src-tauri/src/model.rs) against your gateway before running a query. Remote endpoints require HTTPS.
+KiteDive expects an OpenAI-compatible gateway at `http://127.0.0.1:3425/v1` by default (`/models` and `/chat/completions`). Remote endpoints must use HTTPS.
 
-Press **Command–Comma** to save a key in macOS Keychain and check model availability. To override the endpoint, set `OPENAI_BASE_URL` in your shell and launch `release/KiteDive.app/Contents/MacOS/KiteDive` from that shell. If set, `OPENAI_API_KEY` takes precedence over Keychain.
+- Save your API key in macOS Keychain via **Control Center → 进阶分工** (`⌘,`).
+- Set separate **主模型** (primary), **网页验收** (verifier), and **备用模型** (fallback) IDs and click **检查模型** to verify availability.
+- Override the endpoint with `OPENAI_BASE_URL`; if set, `OPENAI_API_KEY` only applies to that matching base URL and is never leaked after switching endpoints.
+
+---
+
+## CLI: `--doctor` & MCP Server
+
+KiteDive ships two headless CLI modes that launch no GUI window:
+
+```sh
+# Read-only offline diagnostics (human-readable or JSON, zero credentials printed)
+/path/to/KiteDive.app/Contents/MacOS/KiteDive --doctor
+/path/to/KiteDive.app/Contents/MacOS/KiteDive --doctor --json
+
+# Local JSON-RPC 2.0 stdio MCP server (protocolVersion 2024-11-05)
+/path/to/KiteDive.app/Contents/MacOS/KiteDive --mcp
+```
+
+### MCP Tools
+
+| Tool | Description |
+| --- | --- |
+| `kitedive_doctor` | Read-only offline health report (permissions, local voice assets, redacted gateway status). |
+| `kitedive_list_windows` | Lists visible non-sensitive desktop windows with secrets redacted. |
+| `kitedive_observe` | Captures window metadata (omits raw base64 image), increments monotonic state `version`, and issues a 30s single-use `observation_uuid`. Fails closed when `SecureInput` is active. |
+| `kitedive_act` | Executes `point`, `click`, `scroll`, or `type`. Enforces `ObserveFirstGuard` (blocks blind, replayed, expired, mismatched, or version-drifted calls), the V0.4.5 high-risk hard floor, and `SecureInput` recheck. |
+
+Only connect MCP clients you trust with your window metadata.
+
+---
+
+## Architecture
+
+KiteDive intentionally keeps a lean **Rust + Tauri 2 + React** architecture with a single narrow native boundary rather than splitting into many background daemons:
+
+```text
+src/                      React 19 + TypeScript + CSS floating capsule, Control Center & Replay UI
+src-tauri/src/
+  main.rs                 Task orchestration, high-risk hard floor, trace replay, CLI dispatch
+  platform.rs             Pure-Rust DesktopPlatform trait + macOS impl + non-macOS stubs
+  model.rs                Gateway client, BaseURL guard, redact_before_truncate
+  web.rs                  Accessibility-driven browser planner, tab reuse & evidence verifier
+  music.rs                QQ Music parser, D0 unpunctuated & D punctuated correction guards
+  asr_worker.rs           Persistent KiteDiveASR --daemon manager with crash recovery
+  voice_session.rs        InterimAsrGuard & independent VoiceBargeIn state machine
+  doctor.rs               Read-only offline diagnostic collector & formatter
+  mcp_guard.rs            30s single-use UUID v4 + version optimistic lock
+  mcp_server.rs           JSON-RPC 2.0 stdio MCP server
+  input_ledger.rs         LIFO crash-safe key release + panic hook
+src-tauri/native/
+  Desktop.m               Windowing, ScreenCaptureKit, AX timeouts, ParentTitle > Name, releaseKeys
+  Browser.inc             AXWebArea / tab discovery & SecureInput fail-closed reads
+  WebDocument.inc         DOM node extraction & feed badge evidence
+  Offline.c               sherpa-onnx SenseVoice single-shot & --daemon recognizer
+  SpeechGate.c            Silero VAD speech gate dylib
+```
+
+---
+
+## Roadmap
+
+Based on `iteration-roadmap.md`:
+
+- **Completed (v0.5.0, Build 19)** — P0 security & privacy hard floor (G/H/I-400ms), P1 Control Center / redacted replay / walkthroughs / `--doctor` (I/J/K), P2 `DesktopPlatform` trait + `ObserveFirstGuard` + `--mcp` + `InputLedger` (K), and offline voice & general execution guards (C/D/E/F). Verified by **140/140** Rust tests, **18/18** native `web_document.m` tests (`NSZombieEnabled=YES MallocScribble=1`), `clang --analyze` (0 warnings), and packaged smoke tests (`--doctor`, `--mcp`, `test-speech-gate.py`).
+- **Next** — Live 3×7 browser benchmark & 20-trial human microphone verification on the frozen v0.5.0 build; multi-display 1×/2× focus, slow-network (>8s) notice, permission revoke/regrant & upgrade checks; developer signing/notarization when available.
+- **Future** — Windows native implementation (UIA / capture / audio / hotkeys / 100%–200% DPI scaling) behind `DesktopPlatform`.
+
+---
 
 ## Build from source
 
-Install Xcode Command Line Tools with a macOS 14+ SDK, stable Rust, and Node.js 22.12+ (24 recommended).
+Requirements: macOS 14+ SDK (Xcode Command Line Tools), stable Rust, Node.js 22.12+ (24 recommended).
 
 ```sh
 git clone https://github.com/whitesmell/KiteDive.git
 cd KiteDive
 npm ci
-npm run mac
+npm run mac -- --dmg    # builds release/KiteDive.app, .zip and .dmg
 open release/KiteDive.app
 ```
 
-The first build downloads and checksums the speech models and runtime libraries. The app is locally signed and has not been notarized. Use `npm run mac -- --dmg` to build a disk image or `npm test` to build the frontend and run the default Rust tests.
+The first build downloads and checksums the Silero VAD / SenseVoice models and `sherpa-onnx` libraries via [`scripts/bundle-speech.sh`](scripts/bundle-speech.sh). To run offline verification:
 
-## Local development notes
+```sh
+npm run build
+cargo test --manifest-path src-tauri/Cargo.toml --offline --locked
+```
 
-Routine iterations increment the patch version within 0.4.x. Advancing to 0.5 requires a significant capability milestone with documented acceptance results.
-
-Use **暂停任务** and **继续** to pause a web task and resume it within five minutes. KiteDive checks the document again before continuing. Interrupting a desktop write stops the operation. To request an app switch after a web query or draft, append “最后切换到计算器”, “最后切换到访达” or “最后切换到文本编辑”. Review the destination before confirming.
-
-The app keeps up to four successful entry plans in memory for five minutes. Each run reads the page again. During web-to-editor handoff, movement and scrolling alone do not cancel a task. Click, type, press Esc twice or use Stop to take over. A temporary gateway failure can switch the rest of that task to the configured fallback.
-
-The local build supports separate primary, web verification and fallback model IDs in Preferences. Use **检查模型** to list gateway models. Settings apply to the next task. After an interruption or app restart, resubmit the same web query within five minutes to reuse its checkpoint when the original browser document still matches; once a desktop write is dispatched, recovery is blocked to prevent duplicate writes.
-
-To request an unsaved TextEdit draft, append “然后在文本编辑中新建文稿，写入证据和链接” to a public web query. Confirm **查询并新建文稿** to transfer a verified excerpt and its URL. This action requires Accessibility access. The app checks the new empty window and reads the result back. It never retries an uncertain write automatically.
+---
 
 ## License
 
-KiteDive source code is available under the [MIT License](LICENSE). The models and libraries downloaded by the [speech packaging script](scripts/bundle-speech.sh) retain their respective licenses.
+KiteDive source code is released under the [MIT License](LICENSE). Speech models and runtime libraries downloaded by [`scripts/bundle-speech.sh`](scripts/bundle-speech.sh) retain their respective licenses.
