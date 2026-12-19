@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8fbff"/>
+      <stop offset="100%" stop-color="#eef4fc"/>
+    </linearGradient>
+    <linearGradient id="blueGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#096edc"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-6%" width="108%" height="118%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#0f172a" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#096edc"/>
+    </marker>
+    <marker id="arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="960" height="540" rx="20" fill="url(#bg)" stroke="#dbe6f4" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="36" y="42" font-size="20" font-weight="700" fill="#0f172a">KiteDive v0.5.0 Layered Architecture</text>
+  <text x="36" y="64" font-size="12.5" fill="#475569">Single-process Rust + Tauri 2 + React core with one narrow native boundary</text>
+  <rect x="774" y="26" width="150" height="28" rx="14" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="849" y="44" text-anchor="middle" font-size="11.5" font-weight="600" fill="#096edc">Rust + Tauri 2 + React</text>
+
+  <!-- Layer 1: UI & Headless Entrypoints -->
+  <rect x="36" y="88" width="888" height="86" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" filter="url(#cardShadow)"/>
+  <text x="54" y="110" font-size="10.5" font-weight="700" fill="#64748b" letter-spacing="0.8">UI &amp; HEADLESS ENTRYPOINTS</text>
+
+  <rect x="54" y="122" width="196" height="38" rx="9" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="152" y="139" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">38px Capsule &amp; Kiki</text>
+  <text x="152" y="153" text-anchor="middle" font-size="10" fill="#475569">Write badge · Voice wave</text>
+
+  <rect x="262" y="122" width="210" height="38" rx="9" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="367" y="139" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">Ceramic Control Center</text>
+  <text x="367" y="153" text-anchor="middle" font-size="10" fill="#475569">Basic / Advanced · Permissions</text>
+
+  <rect x="484" y="122" width="166" height="38" rx="9" fill="#ecfdf5" stroke="#a7f3d0"/>
+  <text x="567" y="139" text-anchor="middle" font-size="12" font-weight="600" fill="#065f46">Redacted Replay</text>
+  <text x="567" y="153" text-anchor="middle" font-size="10" fill="#047857">Zero screen recording</text>
+
+  <rect x="662" y="122" width="118" height="38" rx="9" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="721" y="139" text-anchor="middle" font-size="12" font-weight="600" fill="#92400e">CLI --doctor</text>
+  <text x="721" y="153" text-anchor="middle" font-size="10" fill="#b45309">Offline · 0 secrets</text>
+
+  <rect x="792" y="122" width="114" height="38" rx="9" fill="#fffbeb" stroke="#f59e0b"/>
+  <text x="849" y="139" text-anchor="middle" font-size="12" font-weight="600" fill="#92400e">CLI --mcp</text>
+  <text x="849" y="153" text-anchor="middle" font-size="10" fill="#b45309">JSON-RPC stdio</text>
+
+  <!-- Connector Arrows Layer 1 -> Layer 2 -->
+  <line x1="256" y1="174" x2="256" y2="202" stroke="#096edc" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <line x1="567" y1="174" x2="567" y2="202" stroke="#096edc" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <line x1="785" y1="174" x2="785" y2="202" stroke="#096edc" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+
+  <!-- Layer 2: Rust Core & Safety Hard Floor -->
+  <rect x="36" y="206" width="888" height="122" rx="14" fill="#0f172a" filter="url(#cardShadow)"/>
+  <text x="54" y="229" font-size="10.5" font-weight="700" fill="#94a3b8" letter-spacing="0.8">RUST CORE &amp; SAFETY HARD FLOOR  (src-tauri/src/)</text>
+  <rect x="740" y="216" width="166" height="22" rx="11" fill="#f59e0b24" stroke="#f59e0b80"/>
+  <text x="823" y="231" text-anchor="middle" font-size="10" font-weight="600" fill="#fbbf24">Zero-dep Security Guards</text>
+
+  <!-- Row 1 inside Rust Core -->
+  <rect x="54" y="244" width="162" height="32" rx="7" fill="#1e293b" stroke="#334155"/>
+  <text x="135" y="264" text-anchor="middle" font-size="11" font-weight="600" fill="#f8fafc">main.rs · Orchestrator</text>
+
+  <rect x="226" y="244" width="162" height="32" rx="7" fill="#1e293b" stroke="#334155"/>
+  <text x="307" y="264" text-anchor="middle" font-size="11" font-weight="600" fill="#f8fafc">model.rs · Redaction</text>
+
+  <rect x="398" y="244" width="162" height="32" rx="7" fill="#1e293b" stroke="#334155"/>
+  <text x="479" y="264" text-anchor="middle" font-size="11" font-weight="600" fill="#f8fafc">web.rs · AX Browser</text>
+
+  <rect x="570" y="244" width="162" height="32" rx="7" fill="#1e293b" stroke="#334155"/>
+  <text x="651" y="264" text-anchor="middle" font-size="11" font-weight="600" fill="#f8fafc">music.rs · D/D0 Guard</text>
+
+  <rect x="742" y="244" width="164" height="32" rx="7" fill="#1e293b" stroke="#334155"/>
+  <text x="824" y="264" text-anchor="middle" font-size="11" font-weight="600" fill="#f8fafc">doctor.rs · Offline Check</text>
+
+  <!-- Row 2 inside Rust Core -->
+  <rect x="54" y="284" width="204" height="32" rx="7" fill="#1e293b" stroke="#f59e0b80"/>
+  <text x="156" y="304" text-anchor="middle" font-size="11" font-weight="600" fill="#fcd34d">input_ledger.rs · LIFO Release</text>
+
+  <rect x="268" y="284" width="206" height="32" rx="7" fill="#1e293b" stroke="#f59e0b80"/>
+  <text x="371" y="304" text-anchor="middle" font-size="11" font-weight="600" fill="#fcd34d">mcp_guard.rs · 30s UUID Lock</text>
+
+  <rect x="484" y="284" width="194" height="32" rx="7" fill="#1e293b" stroke="#38bdf880"/>
+  <text x="581" y="304" text-anchor="middle" font-size="11" font-weight="600" fill="#7dd3fc">mcp_server.rs · stdio RPC</text>
+
+  <rect x="688" y="284" width="218" height="32" rx="7" fill="#1e293b" stroke="#34d39980"/>
+  <text x="797" y="304" text-anchor="middle" font-size="11" font-weight="600" fill="#6ee7b7">asr_worker + voice_session</text>
+
+  <!-- Connector Arrow Layer 2 -> Trait -->
+  <line x1="480" y1="328" x2="480" y2="352" stroke="#096edc" stroke-width="2" marker-end="url(#arrowBlue)"/>
+
+  <!-- Layer 3: Pure-Rust Platform Trait -->
+  <rect x="148" y="356" width="664" height="44" rx="12" fill="url(#blueGrad)" filter="url(#cardShadow)"/>
+  <text x="480" y="376" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">platform.rs · Pure-Rust DesktopPlatform Trait</text>
+  <text x="480" y="392" text-anchor="middle" font-size="10.5" fill="#dbeafe">info()  ·  list_windows()  ·  capture()  ·  act()  ·  release_keys()</text>
+
+  <!-- Connectors Trait -> Native -->
+  <line x1="340" y1="400" x2="340" y2="424" stroke="#096edc" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <line x1="740" y1="400" x2="740" y2="424" stroke="#64748b" stroke-width="1.6" stroke-dasharray="4 4" marker-end="url(#arrowSlate)"/>
+
+  <!-- Layer 4: macOS Native Boundary & Future Windows -->
+  <rect x="36" y="428" width="600" height="86" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" filter="url(#cardShadow)"/>
+  <text x="54" y="450" font-size="10.5" font-weight="700" fill="#096edc" letter-spacing="0.8">MACOS NATIVE BOUNDARY  (src-tauri/native/ · #[cfg(target_os = "macos")])</text>
+
+  <rect x="54" y="462" width="134" height="38" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="121" y="479" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">Desktop.m</text>
+  <text x="121" y="493" text-anchor="middle" font-size="9.5" fill="#475569">AX · SCK · Keychain</text>
+
+  <rect x="198" y="462" width="136" height="38" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="266" y="479" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">Browser.inc</text>
+  <text x="266" y="493" text-anchor="middle" font-size="9.5" fill="#475569">Tabs · AXWebArea</text>
+
+  <rect x="344" y="462" width="134" height="38" rx="8" fill="#ecfdf5" stroke="#a7f3d0"/>
+  <text x="411" y="479" text-anchor="middle" font-size="11" font-weight="600" fill="#065f46">Offline.c</text>
+  <text x="411" y="493" text-anchor="middle" font-size="9.5" fill="#047857">SenseVoice --daemon</text>
+
+  <rect x="488" y="462" width="130" height="38" rx="8" fill="#ecfdf5" stroke="#a7f3d0"/>
+  <text x="553" y="479" text-anchor="middle" font-size="11" font-weight="600" fill="#065f46">SpeechGate.c</text>
+  <text x="553" y="493" text-anchor="middle" font-size="9.5" fill="#047857">Silero VAD dylib</text>
+
+  <!-- Future Windows Stub -->
+  <rect x="656" y="428" width="268" height="86" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="6 5"/>
+  <text x="674" y="450" font-size="10.5" font-weight="700" fill="#64748b" letter-spacing="0.8">WINDOWS (PLANNED STUB)</text>
+  <text x="674" y="474" font-size="12" font-weight="600" fill="#334155">WindowsPlatform</text>
+  <text x="674" y="493" font-size="10.5" fill="#64748b">UIA · DXGI · Audio · 100–200% DPI</text>
+</svg>

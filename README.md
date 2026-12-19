@@ -2,6 +2,10 @@
   <img src="src-tauri/icons/icon.png" width="96" alt="KiteDive app icon">
 </p>
 
+<p align="center">
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
+</p>
+
 <h1 align="center">KiteDive</h1>
 
 <p align="center">
@@ -81,6 +85,10 @@
 
 ## Safety & Privacy Hard Floor
 
+<p align="center">
+  <img src="assets/diagrams/safety-pipeline.svg" width="920" alt="KiteDive Safety and Privacy Hard-Floor Pipeline">
+</p>
+
 KiteDive enforces security invariants in both native code and Rust before any payload leaves your Mac or any input is dispatched:
 
 | Layer | Protection |
@@ -131,6 +139,10 @@ KiteDive expects an OpenAI-compatible gateway at `http://127.0.0.1:3425/v1` by d
 
 ## CLI: `--doctor` & MCP Server
 
+<p align="center">
+  <img src="assets/diagrams/mcp-voice-flow.svg" width="920" alt="KiteDive Guarded MCP Server and Persistent Offline Voice Flow">
+</p>
+
 KiteDive ships two headless CLI modes that launch no GUI window:
 
 ```sh
@@ -156,6 +168,10 @@ Only connect MCP clients you trust with your window metadata.
 ---
 
 ## Architecture
+
+<p align="center">
+  <img src="assets/diagrams/architecture.svg" width="920" alt="KiteDive v0.5.0 Layered Architecture">
+</p>
 
 KiteDive intentionally keeps a lean **Rust + Tauri 2 + React** architecture with a single narrow native boundary rather than splitting into many background daemons:
 
